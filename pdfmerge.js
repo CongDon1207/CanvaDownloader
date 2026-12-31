@@ -413,11 +413,15 @@ globalThis.CanvaPdfMerge = (() => {
     if (!pdfByteArrays?.length) throw new Error('Không có trang PDF để gộp.');
 
     const hasTitle = Boolean(title && String(title).trim());
+    // Runtime in the extension, same source of truth in Node's test harness.
+    const version = globalThis.chrome?.runtime?.getManifest?.().version ??
+      (typeof module !== 'undefined' && module.exports ? require('./manifest.json').version : '');
+    const producer = 'Canva Downloader' + (version ? ' ' + version : '');
     const catalogId = 1;
     const pagesRootId = 2;
-    const infoId = hasTitle ? 3 : null;
+    const infoId = 3;
     const outObjects = new Map(); // id -> { body: string, streamBytes: Uint8Array|null }
-    let nextId = hasTitle ? 4 : 3;
+    let nextId = 4;
     const pageKids = [];
 
     let subsetCounter = 0;
@@ -569,12 +573,11 @@ globalThis.CanvaPdfMerge = (() => {
       body: `<</Type /Pages /Count ${pageKids.length} /Kids [${pageKids.map(id => id + ' 0 R').join(' ')}]>>`,
       streamBytes: null
     });
-    if (infoId != null) {
-      outObjects.set(infoId, {
-        body: `<</Title ${utf16beHex(String(title).trim())} /Producer (Canva Downloader 1.2)>>`,
-        streamBytes: null
-      });
-    }
+    outObjects.set(infoId, {
+      body: '<<' + (hasTitle ? '/Title ' + utf16beHex(String(title).trim()) + ' ' : '') +
+        '/Producer (' + producer + ')>>',
+      streamBytes: null
+    });
 
     const chunks = [];
     const offsets = new Array(nextId).fill(0);
@@ -613,7 +616,7 @@ globalThis.CanvaPdfMerge = (() => {
       }
     }
     xref += 'trailer\n<</Size ' + nextId + ' /Root ' + catalogId + ' 0 R' +
-      (infoId != null ? ' /Info ' + infoId + ' 0 R' : '') +
+      ' /Info ' + infoId + ' 0 R' +
       '>>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
     pushLatin1(xref);
 

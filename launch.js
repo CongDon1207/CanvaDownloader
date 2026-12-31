@@ -1,4 +1,5 @@
 (async () => {
+  document.getElementById('version').textContent = 'v' + chrome.runtime.getManifest().version;
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   if (!isViewer(tab?.url)) {
     document.querySelector('p').textContent =

@@ -8,94 +8,60 @@
   <style>
   :host{all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;
     display:block!important;pointer-events:none!important;color-scheme:light dark!important}
-  :host([hidden]){display:none!important}
-  *{box-sizing:border-box} [hidden]{display:none!important}
-  section,aside,#select{font:14px/1.45 "Segoe UI",Arial,sans-serif;color:#162d37;pointer-events:auto}
-  section,aside{position:absolute;background:#fff;border:1px solid #dee7e8;
-    border-radius:20px;box-shadow:0 16px 55px #06193244,0 2px 6px #0619321a}
-  section{right:16px;top:16px;width:min(356px,calc(100vw - 32px));padding:18px;
-    max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain}
-  .line,.group,aside{display:flex;align-items:center;gap:8px}
-  .line{justify-content:space-between}h1{font-size:17px;margin:0;letter-spacing:-.4px}
-  .mark{color:white;background:#006957;border-radius:11px;padding:7px;display:grid}
-  button,select,input{font:inherit;color:inherit;border-radius:10px;border:1px solid #d6e1e2;
-    background:white;padding:8px 10px;min-width:0;outline-offset:2px}
-  button,select{cursor:pointer}button{font-weight:600;white-space:nowrap}
-  button:hover{background:#eff6f5}button:disabled,select:disabled{opacity:.5;cursor:default}
-  .plain{border:none;background:none;padding:5px;color:#006957;font-size:13px}
-  #close,#cancelDraw{font:22px/1 Arial;color:#536971;width:30px;height:30px;padding:0}
-  .meta{background:#eff7f5;padding:12px;border-radius:12px;margin-top:15px}
-  #title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-  #info{font-size:13px;color:#006957;margin-top:3px}
-  h2{font-size:13px;margin:15px 0 7px}small,#hint{color:#526b75;font-size:12px}
-  .tabs{display:flex;border-radius:11px;background:#eef2f4;padding:4px;gap:3px}
-  .tabs button{background:none;flex:1;border:1px solid transparent;padding:6px 3px;font-size:13px;border-radius:8px}
-  .tabs button[aria-pressed=true]{color:#006957;background:#fff;border-color:#d7e3e1;box-shadow:0 1px 3px #14333312}
-  #hint{margin:5px 0 0}#pages{margin-top:7px;width:100%}
-  #cropLine{margin:10px 0 7px;font-size:13px}
-  #thumb{display:block;max-height:145px;max-width:100%;margin:5px auto;border-radius:5px;object-fit:contain}
-  #dims{display:block;text-align:center}
-  details{font-size:13px;padding:6px 0 10px}summary{cursor:pointer;color:#486169}
-  details .line{margin-top:7px}select{padding:5px;max-width:62%}
-  .primary{background:#006957;border-color:#006957;color:#fff;flex:1;padding:10px}
-  .primary:hover{background:#005647}#preview{padding:10px}
-  #status{font-size:13px;margin:10px 0 0;color:#006957;overflow-wrap:anywhere}
-  #status:empty{display:none}#status.error{color:#ad362c}#note{display:block;margin-top:10px}
-  aside,#drawHelp{top:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:95vw;padding:10px 14px;flex-wrap:wrap}
-  aside.emulated{left:14px;transform:none}
-  aside>div{flex:1;min-width:160px}aside button{padding:6px 10px;font-size:13px}
-  #progressText{font-size:13px;font-weight:600}progress{display:block;width:100%;accent-color:#007966;height:7px;margin-top:4px}
-  #select{position:absolute;inset:0;cursor:crosshair;background:#06193244;touch-action:none}
-  #drawHelp{position:absolute;background:white;border-radius:12px;cursor:auto}
-  #rect{position:absolute;border:2px solid #31edc0;box-shadow:0 0 0 9999px #04272c66;pointer-events:none}
+  :host([hidden]),[hidden]{display:none!important}
+  *{box-sizing:border-box}
   section,aside,#select{
-    --paper:#fff;--ink:#20223b;--muted:#59627a;--line:#dce0ec;
-    --soft:#f4f5fa;--accent:#5145d6;--tint:#eeecff;--error:#b42342;
-    color:var(--ink);background:var(--paper);border-color:var(--line)
-  }
+    --paper:#fff;--ink:#20223b;--muted:#59627a;--line:#dce0ec;--soft:#f4f5fa;
+    --accent:#5145d6;--brand:#5548dd;--tint:#eeecff;--error:#b42342;
+    font:14px/1.45 "Segoe UI",Arial,sans-serif;color:var(--ink);pointer-events:auto}
   @media(prefers-color-scheme:dark){
-    section,aside,#select{
-      --paper:#202133;--ink:#f5f5ff;--muted:#b8bed5;--line:#42455f;
-      --soft:#292b41;--accent:#b5acff;--tint:#393562;--error:#ff9ea9
-    }
-  }
-  section{width:min(380px,calc(100vw - 32px));padding:18px 20px 0;border-radius:18px}
-  .mark,.primary,progress{background:#5548dd;accent-color:#6457ec}
-  .primary{border:0;color:white;font-size:15px;min-height:44px;width:100%}
-  .primary:hover{background:#4236bc}
-  button,select,input,#drawHelp{background:var(--paper);border-color:var(--line)}
-  button:hover,.tabs,.meta,#sample{background:var(--soft)}
-  .plain,#info,#status,.tabs button[aria-pressed=true]{color:var(--accent)}
-  .tabs button[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
-  button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent)}
-  button{transition:background .15s}
-  #close,small,#hint,summary,#region{color:var(--muted)}
-  #status.error{color:var(--error)}
-  #partial,#again{width:100%;min-height:44px;margin-top:10px;font-size:14px;white-space:normal}
-  #again{border:1px solid var(--accent);background:var(--tint)}
-  #partial{background:var(--tint);border:2px solid var(--accent);color:var(--accent)}
-  #partial:hover,#again:hover{background:var(--soft)}
-  .meta{padding:0;background:none;display:flex;gap:10px;align-items:center}
-  #title{flex:1;font-size:14px}
-  #info{margin:0;white-space:nowrap;font-weight:600}
-  #sample{margin-top:14px;border-radius:12px;padding:8px;text-align:center}
-  #thumb{height:116px;margin:0 auto}
-  @media(max-height:650px){#thumb{height:76px}section{padding-top:12px}h2{margin-top:10px}}
-  #dims{margin-top:5px}
-  #preview{padding:4px 6px}
-  label.line{margin-top:9px;font-size:13px}
-  select{padding:7px;max-width:68%}
-  #sourceWidth{width:110px}
+    section,aside,#select{--paper:#202133;--ink:#f5f5ff;--muted:#b8bed5;--line:#42455f;
+      --soft:#292b41;--accent:#b5acff;--tint:#393562;--error:#ff9ea9}}
+  section,aside{position:absolute;background:var(--paper);border:1px solid var(--line);
+    box-shadow:0 16px 55px #06193244,0 2px 6px #0619321a}
+  section{right:16px;top:16px;width:min(380px,calc(100vw - 32px));padding:18px 20px 0;
+    max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;border-radius:18px}
+  .line,.group,aside{display:flex;align-items:center;gap:8px}.line{justify-content:space-between}
+  h1{font-size:17px;margin:0;letter-spacing:-.4px}h2{font-size:13px;margin:15px 0 7px}
+  .mark{color:#fff;background:var(--brand);border-radius:11px;padding:7px;display:grid}
+  button,select,input{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);
+    background:var(--paper);padding:8px 10px;min-width:0;outline-offset:2px}
+  button,select,summary{cursor:pointer}button{font-weight:600;white-space:nowrap;transition:background .15s}
+  button:hover{background:var(--soft)}button:disabled,select:disabled{opacity:.5;cursor:default}
+  :is(button,input,select,summary):focus-visible{outline:2px solid var(--accent)}
+  .plain{border:0;background:none;padding:5px;color:var(--accent);font-size:13px}
+  #close,#cancelDraw{font:22px/1 Arial;color:var(--muted);width:30px;height:30px;padding:0}
+  .meta{display:flex;gap:10px;align-items:center;margin-top:15px}
+  #title{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #info{color:var(--accent);font-size:13px;white-space:nowrap;font-weight:600}
+  small,#hint{color:var(--muted);font-size:12px}#hint{margin:5px 0 0}
+  .tabs{display:flex;border-radius:11px;background:var(--soft);padding:4px;gap:3px}
+  .tabs button{background:none;flex:1;border:1px solid transparent;padding:6px 3px;font-size:13px;border-radius:8px}
+  .tabs button[aria-pressed=true]{color:var(--accent);background:var(--tint);border-color:var(--accent);box-shadow:0 1px 3px #14333312}
+  #pages{margin-top:7px;width:100%}label.line{margin-top:9px;font-size:13px}
+  select{padding:7px;max-width:68%}#sourceWidth{width:110px}
   .filename{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-right:10px}
   .filename input{flex:1;border:0}
-  details{margin-top:10px}
-  #cropLine{margin-bottom:0}
+  #sample{background:var(--soft);margin-top:14px;border-radius:12px;padding:8px;text-align:center}
+  #thumb{display:block;height:116px;max-width:100%;margin:0 auto;border-radius:5px;object-fit:contain}
+  #dims{display:block;text-align:center;margin-top:5px}
+  @media(max-height:650px){#thumb{height:76px}section{padding-top:12px}h2{margin-top:10px}}
+  details{font-size:13px;margin-top:10px;padding:6px 0 10px}details .line{margin-top:7px}
+  summary,#region{color:var(--muted)}#preview{padding:4px 6px}#cropLine{margin:10px 0 0;font-size:13px}
   footer{position:sticky;bottom:0;background:var(--paper);padding:12px 0 16px;border-top:1px solid var(--line)}
-  #note{margin:6px 0 0;text-align:center}
-  #progressText{font-size:14px}
-  aside{padding:15px;border-radius:14px}
-  aside>div{min-width:min(250px,70vw)}
-  progress{margin-top:8px}
+  .primary{background:var(--brand);color:white;border:0;font-size:15px;min-height:44px;width:100%;padding:10px}
+  .primary:hover{background:#4236bc}
+  #status{font-size:13px;margin:10px 0 0;color:var(--accent);overflow-wrap:anywhere}
+  #status:empty{display:none}#status.error{color:var(--error)}#note{display:block;margin:6px 0 0;text-align:center}
+  #partial,#again{width:100%;min-height:44px;margin-top:10px;font-size:14px;white-space:normal;background:var(--tint);border:1px solid var(--accent)}
+  #partial{border-width:2px;color:var(--accent)}#partial:hover,#again:hover{background:var(--soft)}
+  aside,#drawHelp{top:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:95vw;flex-wrap:wrap}
+  aside{padding:15px;border-radius:14px}aside.emulated{left:14px;transform:none}
+  aside>div{flex:1;min-width:min(250px,70vw)}aside button{padding:6px 10px;font-size:13px}
+  #progressText{font-size:14px;font-weight:600}progress{display:block;width:100%;accent-color:var(--brand);height:7px;margin-top:8px}
+  #select{position:absolute;inset:0;cursor:crosshair;background:#18152d44;touch-action:none}
+  #drawHelp{position:absolute;background:var(--paper);padding:10px 14px;border-radius:12px;cursor:auto}
+  #rect{position:absolute;border:2px solid var(--accent);box-shadow:0 0 0 9999px #18152d66;pointer-events:none}
   </style>
   <section lang="vi" aria-label="Canva Downloader">
     <div class="line">
@@ -107,6 +73,10 @@
     <h2>Định dạng</h2>
     <div class="tabs" id="format"><button data-v="pdf">PDF</button><button data-v="png">PNG</button><button data-v="jpg">JPG</button></div>
     <p id="hint"></p>
+    <label class="line" id="pdfModeLine">Chế độ PDF<select id="pdfMode"><option value="vector">Vector (chữ nét gốc)</option><option value="raster">Ảnh chất lượng cao</option></select></label>
+    <label class="line" id="sizeLine">Kích thước<select id="sizeMode"><option value="auto">Siêu nét 4K (2x)</option><option value="hd">Chuẩn Full HD (1x)</option><option value="custom">Nhập chiều rộng gốc</option><option value="screen">Theo màn hình (nhanh)</option></select></label>
+    <label class="line" id="widthLine" hidden>Chiều rộng (px)<input type="number" min="64" max="8192" value="3840" id="sourceWidth"></label>
+    <label class="line" id="jpegLine" hidden>Chất lượng JPG<select id="quality"><option value="1">Tối đa</option><option value="0.8">Dung lượng nhỏ</option></select></label>
     <h2>Phạm vi</h2>
     <div class="tabs" id="scope"><button data-v="all">Tất cả</button><button data-v="current">Trang này</button><button data-v="range">Tùy chọn</button></div>
     <input id="pages" aria-label="Phạm vi trang" placeholder="Ví dụ 1-5, 8, 10-12" hidden>
@@ -115,10 +85,6 @@
     <details><summary>Tùy chỉnh nâng cao</summary>
       <button id="preview" class="plain">Xem trước chất lượng xuất</button>
       <div class="line" id="cropLine"><span id="region"></span><button id="crop" class="plain">Chọn vùng</button></div>
-      <label class="line" id="pdfModeLine">Chế độ PDF<select id="pdfMode"><option value="vector">Vector (chữ nét gốc)</option><option value="raster">Ảnh chất lượng cao</option></select></label>
-      <label class="line" id="sizeLine">Kích thước<select id="sizeMode"><option value="auto">Siêu nét 4K (2x)</option><option value="hd">Chuẩn Full HD (1x)</option><option value="custom">Nhập chiều rộng gốc</option><option value="screen">Theo màn hình (nhanh)</option></select></label>
-      <label class="line" id="widthLine" hidden>Chiều rộng (px)<input type="number" min="64" max="8192" value="3840" id="sourceWidth"></label>
-      <label class="line" id="jpegLine" hidden>Chất lượng JPG<select id="quality"><option value="1">Tối đa</option><option value="0.8">Dung lượng nhỏ</option></select></label>
       <label class="line">Chờ mỗi trang<select id="delay"><option value="1100">1,1 giây</option><option value="2200">2,2 giây</option><option value="4000">4 giây</option></select></label>
     </details>
     <footer>
@@ -147,7 +113,6 @@
   const preferences = 'canvaDownloaderPreferences';
   const filename = id('filename');
   filename.value = F.filename(document.title);
-  id('hint').after(id('pdfModeLine'),id('sizeLine'),id('widthLine'),id('jpegLine'));
   function remember() {
     const saved = {format};
     for (const name of settings) saved[name] = id(name).value;
@@ -185,7 +150,7 @@
     }
     const box=manual || V.frame();
     const mode=id('sizeMode').value;
-    const isVectorPdf=format==='pdf' && id('pdfMode').value==='vector' && !manual && !!V.frame();
+    const isVectorPdf=format==='pdf' && id('pdfMode').value==='vector' && !manual && !!box?.node;
     id('pdfModeLine').hidden=format!=='pdf' || !!manual;
     id('sizeLine').hidden=isVectorPdf;
     id('sizeMode').disabled=!!manual;
@@ -205,7 +170,7 @@
         format==='png'?'PNG không mất dữ liệu.':'JPG có nén.');
     }
     id('pages').hidden = scope !== 'range';
-    id('region').textContent = manual ? 'Khung tự chọn' : V.frame() ? 'Tự cắt theo trang' : 'Cần chọn vùng chụp';
+    id('region').textContent = manual ? 'Khung tự chọn' : box ? 'Tự cắt theo trang' : 'Cần chọn vùng chụp';
     id('crop').textContent = manual ? 'Dùng tự động' : 'Chọn vùng';
     let count=scope==='all'?total:1;
     if (scope==='range') {
@@ -240,7 +205,7 @@
         throw new Error();
     };
     try {
-      const item=await V.shot(host,box,'image/png',1,check,'screen');
+      const item=await V.shot(host,box,'image/png',1,check);
       check();
       previewURL=URL.createObjectURL(item.blob);
       id('thumb').src=previewURL;
@@ -488,7 +453,7 @@
         } else if (useCdpRaster) {
           item=await V.cdpShotSlide(host,type,Number(id('quality').value),targetSpec,verify);
         } else {
-          item=await V.shot(host,manual,type,Number(id('quality').value),verify,mode,sourceWidth);
+          item=await V.shot(host,manual,type,Number(id('quality').value),verify);
         }
         verify();
         if (preview) {
@@ -524,8 +489,8 @@
       // Captured files are independent of the viewport and active tab.
       await finishCheckpoint();
       if (debuggerActive) {
-        debuggerActive=false;
         await V.endSession();
+        debuggerActive=false;
         bar.classList.remove('emulated');
       }
       id('progressText').textContent=isVectorPdf?'Đang gộp PDF Vector…':'Đang tạo tệp…';

@@ -26,3 +26,22 @@ Giữ thư mục đã giải nén ở vị trí cố định để Chrome có th
 Trong **Tùy chỉnh nâng cao**, bạn có thể xem trước chất lượng xuất, chọn vùng chụp và điều chỉnh thời gian chờ giữa các trang. Tiện ích lưu định dạng, chất lượng và thời gian chờ trong Chrome.
 
 Khi xuất PDF Vector, Chrome có thể hiện thông báo gỡ lỗi tạm thời. Tiện ích dùng quyền này để tạo PDF và kết thúc phiên gỡ lỗi sau khi xuất xong.
+
+
+## Phiên bản và kiểm thử
+
+Phiên bản của tiện ích được khai báo duy nhất trong [manifest.json](manifest.json).
+Cửa sổ mở tiện ích và trường Producer của PDF Vector dùng phiên bản này.
+Nếu bật chế độ xuất nét cao, bạn có thể tạm dừng và tiếp tục trên cùng tab, cùng bài.
+Việc chủ động ngắt debugger (ví dụ mở F12 hoặc đóng thanh gỡ lỗi) vẫn kết thúc phiên;
+tiện ích không tự gắn lại. Trong trường hợp này hãy bắt đầu lượt xuất mới hoặc
+chọn PDF ảnh/PNG/JPG với kích thước **Theo màn hình**.
+
+Dùng Node.js 20 trở lên, tại thư mục có `manifest.json`, chạy `node --test`.
+Không cần chạy `npm install`. Bộ test kiểm tra tệp xuất, trạng thái phiên khi
+worker khởi động lại và nhận diện slide lệch tâm.
+
+Kiểm tra thủ công trên một bản trình chiếu bạn được phép lưu: mở thanh Bình luận
+hoặc Ghi chú, tải thử PNG và PDF Vector nhiều trang; sau trang đầu bấm **Tạm dừng**,
+đợi ít nhất 60 giây rồi **Tiếp tục**. Đối chiếu số trang và khung ảnh, sau đó thử
+**Hủy** khi tạm dừng và kiểm tra kích thước tab trở về như cũ.

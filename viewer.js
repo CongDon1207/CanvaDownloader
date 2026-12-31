@@ -13,18 +13,34 @@ globalThis.CanvaView = (() => {
     return {page:1,total:1,known:false};
   }
   function frame() {
-    const nodes = [...document.querySelectorAll('main [style*="touch-action"] > div[style*="width"]')];
-    // A second way to locate the centered design if Canva changes the outer wrapper.
-    const center = document.elementsFromPoint(innerWidth/2,innerHeight/2);
-    nodes.push(...center.filter(el => el.closest('main') && el.style.width &&
-      el.style.height && el.style.transform.includes('scale(')));
-    for (const node of nodes) {
-      const r = node.getBoundingClientRect();
-      if (r.width<64 || r.height<64 || Math.abs(r.x+r.width/2-innerWidth/2)>4 ||
-          Math.abs(r.y+r.height/2-innerHeight/2)>4 || r.left < -1 || r.top < -1) continue;
-      return {x:r.x, y:r.y, width:r.width, height:r.height, node};
+    // Prefer the viewer's slide wrapper, not thumbnails or a random canvas.
+    // Rank by visible design size; centering is a tie-breaker, not a rule.
+    const main = document.querySelector('main');
+    if (!main) return null;
+    const area = main.getBoundingClientRect();
+    function best(nodes) {
+      let winner, bestArea = 0, bestDistance = Infinity;
+      for (const node of nodes) {
+        if (node.closest('aside,footer,nav,[role="complementary"],[role="navigation"],[role="dialog"],[hidden],[inert],[aria-hidden="true"]')) continue;
+        const r = node.getBoundingClientRect();
+        if (r.width < 64 || r.height < 64 || r.left < -1 || r.top < -1 ||
+            r.right > innerWidth + 1 || r.bottom > innerHeight + 1) continue;
+        const style = getComputedStyle(node);
+        if (style.visibility !== 'visible' || Number(style.opacity) === 0) continue;
+        const surface = r.width * r.height;
+        const distance = Math.hypot(r.x + r.width/2 - (area.x + area.width/2),
+                                    r.y + r.height/2 - (area.y + area.height/2));
+        if (surface > bestArea || (surface === bestArea && distance < bestDistance)) {
+          winner = {x:r.x, y:r.y, width:r.width, height:r.height, node};
+          bestArea = surface;
+          bestDistance = distance;
+        }
+      }
+      return winner || null;
     }
-    return null;
+    return best(main.querySelectorAll('[style*="touch-action"] > div[style*="width"]')) ||
+      best([...main.querySelectorAll('[style*="transform"][style*="width"][style*="height"]')]
+        .filter(node => node.style.transform.includes('scale(')));
   }
   async function waitUntil(test, check, timeout) {
     const end = performance.now() + timeout;
@@ -184,11 +200,16 @@ globalThis.CanvaView = (() => {
 
   async function beginSession(emulation, check) {
     const response = await chrome.runtime.sendMessage({type: 'debuggerBegin', emulation});
-    if (response?.error) throw new Error(response.error);
-    await raf();
-    await raf();
-    await sleep(280);
-    check();
+    if (!response?.ok) throw new Error(response?.error || 'Chrome chưa xác nhận phiên gỡ lỗi.');
+    try {
+      await raf();
+      await raf();
+      await sleep(280);
+      check();
+    } catch (err) {
+      await endSession();
+      throw err;
+    }
   }
 
   async function endSession() {
@@ -348,74 +369,17 @@ globalThis.CanvaView = (() => {
     }
   }
 
-  // Render live text and shapes at the target scale before Chrome takes a screenshot.
-  // All offsets and tile boundaries are integers in physical pixels.
-  async function renderSlide(box, target, check) {
-    const {width,height} = target;
-    const {node} = box;
-    const dpr = devicePixelRatio;
-    const pad = 6;
-    const stepX = Math.floor(innerWidth*dpr)-2*pad;
-    const stepY = Math.floor(innerHeight*dpr)-2*pad;
-    if (stepX < 100 || stepY < 100 || Math.ceil(width/stepX)*Math.ceil(height/stepY)>36)
-      throw new Error('Hãy phóng lớn cửa sổ Chrome hoặc chọn kích thước theo màn hình.');
-    const ctx = createCanvas(width,height);
-    const undo = [];
-    function set(el, key, value) {
-      const old=el.style.getPropertyValue(key), priority=el.style.getPropertyPriority(key);
-      undo.push(()=>el.style.setProperty(key,old,priority));
-      el.style.setProperty(key,value,'important');
-    }
-    const restoreMedia = pauseMedia(node);
-    undo.push(restoreMedia);
-    try {
-      set(node,'transition','none');
-      set(node,'transform-origin','0 0');
-      set(node,'transform','none');
-      set(node,'pointer-events','none');
-      if (node.parentElement.getBoundingClientRect().width >= innerWidth-1 &&
-          node.parentElement.getBoundingClientRect().height >= innerHeight-1)
-        set(node.parentElement,'overflow','clip');
-      const base=node.getBoundingClientRect();
-      const sx=width/(dpr*base.width), sy=height/(dpr*base.height);
-      for (let y=0; y<height; y+=stepY) {
-        for (let x=0; x<width; x+=stepX) {
-          check();
-          const tx=(pad-x)/dpr-base.x, ty=(pad-y)/dpr-base.y;
-          node.style.setProperty('transform','translate('+tx+'px,'+ty+'px) scale('+sx+','+sy+')','important');
-          const assertPosition = () => {
-            check();
-            const r=node.getBoundingClientRect();
-            if (!node.isConnected || Math.abs(r.left*dpr+x-pad)>.45 || Math.abs(r.top*dpr+y-pad)>.45 ||
-                Math.abs(r.width*dpr-width)>.45 || Math.abs(r.height*dpr-height)>.45)
-              throw new Error('Khung Canva đã thay đổi. Đặt lại thu phóng của Canva hoặc chọn Theo màn hình.');
-          };
-          const img=await captureImage(assertPosition);
-          const w=Math.min(stepX,width-x), h=Math.min(stepY,height-y);
-          if (img.naturalWidth<pad+w || img.naturalHeight<pad+h ||
-              Math.abs(img.naturalWidth-innerWidth*dpr)>2 || Math.abs(img.naturalHeight-innerHeight*dpr)>2)
-            throw new Error('Tỷ lệ ảnh Chrome không khớp. Thử Ctrl + 0 hoặc chọn Theo màn hình.');
-          // One source pixel per destination pixel. No resampling of screenshots.
-          ctx.drawImage(img,pad,pad,w,h,x,y,w,h);
-          img.removeAttribute('src');
-        }
-      }
-      return ctx.canvas;
-    } finally {
-      for (const restore of undo.reverse()) restore();
-    }
-  }
-
-  async function shot(host, manual, type, quality, check, mode, customWidth) {
+  // Screen-sized export, manual crop, and panel thumbnail only. Higher
+  // resolutions use cdpShotSlide / printPdfSlide in the caller.
+  async function shot(host, manual, type, quality, check) {
     const box = manual || frame();
     if (!box) throw new Error('Không xác định được khung trang.');
     const files=globalThis.CanvaFiles;
-    const target=files.target(box,mode,customWidth);
     const restore = hideToolbar();
     host.hidden = true;
     let canvas;
     try {
-      canvas=target ? await renderSlide(box,target,check) : await screenCapture(box,check);
+      canvas=await screenCapture(box,check);
     } finally {
       restore();
       host.hidden = false;
