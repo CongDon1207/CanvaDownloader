@@ -69,6 +69,19 @@ test('PPTX keeps mixed colors and spacing in one editable line',async()=>{
   assert.match(slide,/b="0"[\s\S]*?000000[\s\S]*?<a:t> và thường xuyên/);
 });
 
+test('PPTX gives extracted pictures independent relationships and positions before text',async()=>{
+  const object={blob:new Blob(['layer']),x:0.25,y:0.5,width:0.5,height:0.25};
+  const line={x:0,y:0,width:1,height:0.1,runs:[]};
+  const parts=await entries(await build([{...page,objects:[object],lines:[line]},page],'none'));
+  const slide=parts.get('ppt/slides/slide1.xml').toString();
+  assert.match(slide,/r:embed="rId3"/);
+  assert.match(slide,/<a:off x="3048000" y="3429000"/);
+  assert.match(slide,/<p:cNvPr id="4" name="Text/);
+  assert.match(parts.get('ppt/slides/_rels/slide1.xml.rels').toString(),/rId3.*slide1-image1.png/);
+  assert.equal(parts.get('ppt/media/slide1-image1.png').toString(),'layer');
+  assert.doesNotMatch(parts.get('ppt/slides/slide2.xml').toString(),/rId3/);
+});
+
 test('PPTX supports a static slide and cancellation while packing',async()=>{
   const parts = await entries(await build([page],'none'));
   assert.doesNotMatch(parts.get('ppt/slides/slide1.xml').toString(),/<p:transition|<p:sp>/);

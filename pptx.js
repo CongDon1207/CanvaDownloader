@@ -64,15 +64,22 @@ globalThis.CanvaPptx = (() => {
       <a:p><a:pPr algn="l"><a:buNone/></a:pPr>${runs}</a:p></p:txBody></p:sp>`;
   }
 
+  function picture(id,name,rect) {
+    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}"/>
+      <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
+      <p:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
+      <p:spPr>${rect}</p:spPr></p:pic>`;
+  }
+
   function slide(page, width, height, transition) {
     const effect = transition==='fade' ? '<p:fade/>' : transition==='push' ? '<p:push dir="l"/>' : '';
-    const text = (page.lines || []).map((line,i)=>textShape(line,i+3,width,height)).join('');
+    const background = picture(2,'Trang '+page.number,rectangle(0,0,width,height));
+    const objects = page.objects || [];
+    const images = objects.map((obj,i)=>picture(i+3,'Ảnh '+(i+1),
+      rectangle(obj.x*width,obj.y*height,obj.width*width,obj.height*height))).join('');
+    const text = (page.lines || []).map((line,i)=>textShape(line,i+3+objects.length,width,height)).join('');
     return `<p:sld ${namespaces}><p:cSld><p:spTree>${group}
-      <p:pic><p:nvPicPr><p:cNvPr id="2" name="Trang ${page.number}"/>
-        <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
-        <p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
-        <p:spPr>${rectangle(0,0,width,height)}</p:spPr>
-      </p:pic>${text}</p:spTree></p:cSld>
+      ${background}${images}${text}</p:spTree></p:cSld>
       ${effect ? `<p:transition>${effect}</p:transition>` : ''}
       </p:sld>`;
   }
@@ -122,9 +129,15 @@ globalThis.CanvaPptx = (() => {
       const media = `media/slide${n}.${ext}`;
       entries.push({path:'ppt/'+media, blob:page.blob});
       xml(`ppt/slides/slide${n}.xml`, slide(page,width,height,transition), 'slide');
-      relationships(`ppt/slides/_rels/slide${n}.xml.rels`, [
+      const links = [
         ['slideLayout','../slideLayouts/slideLayout1.xml'], ['image','../'+media]
-      ]);
+      ];
+      for (const [i,object] of (page.objects || []).entries()) {
+        const path = `media/slide${n}-image${i+1}.png`;
+        entries.push({path:'ppt/'+path,blob:object.blob});
+        links.push(['image','../'+path]);
+      }
+      relationships(`ppt/slides/_rels/slide${n}.xml.rels`,links);
       targets.push(['slide',`slides/slide${n}.xml`]);
       ids.push(`<p:sldId id="${256+index}" r:id="rId${n+1}"/>`);
     }

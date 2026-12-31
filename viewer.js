@@ -297,6 +297,69 @@ globalThis.CanvaView = (() => {
     }
   }
 
+  function objectCandidates(box) {
+    const candidates = [];
+    for (const node of box.node.querySelectorAll('img,svg')) {
+      if (node.closest('button,aside,nav,[hidden],[inert]') || node.parentElement.closest('svg')) continue;
+      const r = node.getBoundingClientRect();
+      // Leave full-page backgrounds and designs extending past the slide on the bitmap.
+      if (r.width<8 || r.height<8 || r.width*r.height>box.width*box.height*0.85 ||
+          r.left<box.x-0.5 || r.top<box.y-0.5 || r.right>box.x+box.width+0.5 ||
+          r.bottom>box.y+box.height+0.5) continue;
+      if (!node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
+      if (node.tagName==='IMG' && !node.naturalWidth) continue;
+      candidates.push({node,r});
+    }
+    return candidates;
+  }
+
+  async function captureObjects(box,target,check,capture,progress) {
+    const candidates = objectCandidates(box);
+    const objects = [];
+    if (!candidates.length) return {...await capture(),objects};
+    const restoreMedia = pauseMedia(box.node);
+    const sheet = new CSSStyleSheet();
+    const marker = 'data-cd-layer-'+Math.floor(performance.now()*1000);
+    const scale = target.width / (box.width * devicePixelRatio);
+    document.adoptedStyleSheets.push(sheet);
+    try {
+      for (const [index,{node,r}] of candidates.entries()) {
+        check();
+        progress(index+1,candidates.length);
+        node.setAttribute(marker,String(index));
+        const selector = `[${marker}="${index}"]`;
+        sheet.replaceSync(`
+          html,body {background:transparent!important}
+          html,body,body *,body *::before,body *::after {visibility:hidden!important;transition-property:none!important}
+          body ${selector},body ${selector} * {visibility:visible!important}
+        `);
+        await raf();
+        await raf();
+        check();
+        const res = await chrome.runtime.sendMessage({
+          type:'cdpShot',format:'png',transparent:true,
+          clip:{x:r.x,y:r.y,width:r.width,height:r.height,scale}
+        });
+        if (!res?.data) throw new Error(res?.error || 'Không chụp được đối tượng.');
+        check();
+        const blob = new Blob([globalThis.CanvaFiles.base64ToBytes(res.data)],{type:'image/png'});
+        objects.push({blob,x:(r.x-box.x)/box.width,y:(r.y-box.y)/box.height,
+          width:r.width/box.width,height:r.height/box.height});
+      }
+      sheet.replaceSync(`[${marker}] {opacity:0!important;transition:none!important}`);
+      const item = await capture();
+      if (candidates.some(({node})=>!box.node.contains(node) || getComputedStyle(node).opacity!=='0')) {
+        throw new Error('Ảnh đã thay đổi khi chụp. Hãy thử lại hoặc chọn Chỉ tách chữ.');
+      }
+      return {...item,objects};
+    } finally {
+      const index = document.adoptedStyleSheets.indexOf(sheet);
+      if (index>=0) document.adoptedStyleSheets.splice(index,1);
+      for (const {node} of candidates) node.removeAttribute(marker);
+      restoreMedia();
+    }
+  }
+
   async function cdpShotSlide(host, type, quality, target, check) {
     const box = frame();
     if (!box) throw new Error('Không xác định được khung trang.');
@@ -395,5 +458,5 @@ globalThis.CanvaView = (() => {
       canvas.width=0;
     }
   }
-  return {position,frame,go,settle,shot,beginSession,endSession,printPdfSlide,cdpShotSlide,sleep,viewport};
+  return {position,frame,go,settle,shot,beginSession,endSession,printPdfSlide,cdpShotSlide,captureObjects,sleep,viewport};
 })();

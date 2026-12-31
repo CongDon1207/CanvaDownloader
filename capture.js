@@ -156,7 +156,18 @@ async function cdpShot(sender, message) {
     const format = message.format === 'jpeg' ? 'jpeg' : 'png';
     const params = {format, clip: message.clip, fromSurface: true};
     if (format === 'jpeg') params.quality = message.quality;
-    const res = await command(tab.id, 'Page.captureScreenshot', params);
+    let res;
+    if (message.transparent && format==='png') {
+      const background = 'Emulation.setDefaultBackgroundColorOverride';
+      await command(tab.id, background, {color:{r:0,g:0,b:0,a:0}});
+      try {
+        res = await command(tab.id, 'Page.captureScreenshot', params);
+      } finally {
+        await command(tab.id, background, {});
+      }
+    } else {
+      res = await command(tab.id, 'Page.captureScreenshot', params);
+    }
     await checkTab(sender);
     return {data: res.data};
   } finally {
