@@ -7,7 +7,7 @@
   root.innerHTML = `
   <style>
   :host{all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;
-    display:block!important;pointer-events:none!important;color-scheme:light!important}
+    display:block!important;pointer-events:none!important;color-scheme:light dark!important}
   :host([hidden]){display:none!important}
   *{box-sizing:border-box} [hidden]{display:none!important}
   section,aside,#select{font:14px/1.45 "Segoe UI",Arial,sans-serif;color:#162d37;pointer-events:auto}
@@ -48,6 +48,54 @@
   #select{position:absolute;inset:0;cursor:crosshair;background:#06193244;touch-action:none}
   #drawHelp{position:absolute;background:white;border-radius:12px;cursor:auto}
   #rect{position:absolute;border:2px solid #31edc0;box-shadow:0 0 0 9999px #04272c66;pointer-events:none}
+  section,aside,#select{
+    --paper:#fff;--ink:#20223b;--muted:#59627a;--line:#dce0ec;
+    --soft:#f4f5fa;--accent:#5145d6;--tint:#eeecff;--error:#b42342;
+    color:var(--ink);background:var(--paper);border-color:var(--line)
+  }
+  @media(prefers-color-scheme:dark){
+    section,aside,#select{
+      --paper:#202133;--ink:#f5f5ff;--muted:#b8bed5;--line:#42455f;
+      --soft:#292b41;--accent:#b5acff;--tint:#393562;--error:#ff9ea9
+    }
+  }
+  section{width:min(380px,calc(100vw - 32px));padding:18px 20px 0;border-radius:18px}
+  .mark,.primary,progress{background:#5548dd;accent-color:#6457ec}
+  .primary{border:0;color:white;font-size:15px;min-height:44px;width:100%}
+  .primary:hover{background:#4236bc}
+  button,select,input,#drawHelp{background:var(--paper);border-color:var(--line)}
+  button:hover,.tabs,.meta,#sample{background:var(--soft)}
+  .plain,#info,#status,.tabs button[aria-pressed=true]{color:var(--accent)}
+  .tabs button[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+  button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent)}
+  button{transition:background .15s}
+  #close,small,#hint,summary,#region{color:var(--muted)}
+  #status.error{color:var(--error)}
+  #partial,#again{width:100%;min-height:44px;margin-top:10px;font-size:14px;white-space:normal}
+  #again{border:1px solid var(--accent);background:var(--tint)}
+  #partial{background:var(--tint);border:2px solid var(--accent);color:var(--accent)}
+  #partial:hover,#again:hover{background:var(--soft)}
+  .meta{padding:0;background:none;display:flex;gap:10px;align-items:center}
+  #title{flex:1;font-size:14px}
+  #info{margin:0;white-space:nowrap;font-weight:600}
+  #sample{margin-top:14px;border-radius:12px;padding:8px;text-align:center}
+  #thumb{height:116px;margin:0 auto}
+  @media(max-height:650px){#thumb{height:76px}section{padding-top:12px}h2{margin-top:10px}}
+  #dims{margin-top:5px}
+  #preview{padding:4px 6px}
+  label.line{margin-top:9px;font-size:13px}
+  select{padding:7px;max-width:68%}
+  #sourceWidth{width:110px}
+  .filename{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-right:10px}
+  .filename input{flex:1;border:0}
+  details{margin-top:10px}
+  #cropLine{margin-bottom:0}
+  footer{position:sticky;bottom:0;background:var(--paper);padding:12px 0 16px;border-top:1px solid var(--line)}
+  #note{margin:6px 0 0;text-align:center}
+  #progressText{font-size:14px}
+  aside{padding:15px;border-radius:14px}
+  aside>div{min-width:min(250px,70vw)}
+  progress{margin-top:8px}
   </style>
   <section lang="vi" aria-label="Canva Downloader">
     <div class="line">
@@ -55,26 +103,31 @@
       <button id="close" class="plain" aria-label="Đóng">×</button>
     </div>
     <div class="meta"><b id="title"></b><div id="info"></div></div>
+    <div id="sample" hidden><img id="thumb" alt="Ảnh xem trước"><small id="dims"></small></div>
     <h2>Định dạng</h2>
     <div class="tabs" id="format"><button data-v="pdf">PDF</button><button data-v="png">PNG</button><button data-v="jpg">JPG</button></div>
     <p id="hint"></p>
     <h2>Phạm vi</h2>
     <div class="tabs" id="scope"><button data-v="all">Tất cả</button><button data-v="current">Trang này</button><button data-v="range">Tùy chọn</button></div>
     <input id="pages" aria-label="Phạm vi trang" placeholder="Ví dụ 1-5, 8, 10-12" hidden>
-    <div class="line" id="cropLine"><span id="region"></span><button id="crop" class="plain">Chọn vùng</button></div>
-    <div id="sample" hidden><img id="thumb" alt="Ảnh xem trước"><small id="dims"></small></div>
-    <details><summary>Tùy chỉnh</summary>
+    <h2><label for="filename">Tên tệp</label></h2>
+    <div class="filename"><input id="filename" maxlength="110" spellcheck="false"><small id="extension"></small></div>
+    <details><summary>Tùy chỉnh nâng cao</summary>
+      <button id="preview" class="plain">Xem trước chất lượng xuất</button>
+      <div class="line" id="cropLine"><span id="region"></span><button id="crop" class="plain">Chọn vùng</button></div>
       <label class="line" id="pdfModeLine">Chế độ PDF<select id="pdfMode"><option value="vector">Vector (chữ nét gốc)</option><option value="raster">Ảnh chất lượng cao</option></select></label>
       <label class="line" id="sizeLine">Kích thước<select id="sizeMode"><option value="auto">Siêu nét 4K (2x)</option><option value="hd">Chuẩn Full HD (1x)</option><option value="custom">Nhập chiều rộng gốc</option><option value="screen">Theo màn hình (nhanh)</option></select></label>
       <label class="line" id="widthLine" hidden>Chiều rộng (px)<input type="number" min="64" max="8192" value="3840" id="sourceWidth"></label>
       <label class="line" id="jpegLine" hidden>Chất lượng JPG<select id="quality"><option value="1">Tối đa</option><option value="0.8">Dung lượng nhỏ</option></select></label>
       <label class="line">Chờ mỗi trang<select id="delay"><option value="1100">1,1 giây</option><option value="2200">2,2 giây</option><option value="4000">4 giây</option></select></label>
     </details>
-    <div class="group"><button id="preview">Xem trước</button><button id="save" class="primary">Tải xuống</button></div>
+    <footer>
+    <button id="save" class="primary">Tải xuống</button>
     <div id="status" role="status"></div>
-    <button class="plain" id="partial" hidden></button>
+    <button id="partial" hidden></button>
     <button class="plain" id="again" hidden>Tải lại tệp vừa tạo</button>
-    <small id="note">Giữ tab này mở trong lúc xuất. Chế độ nét gốc sẽ hiện thanh thông báo nhỏ của Chrome và tự tắt khi xong.</small>
+    <small id="note">Giữ tab Canva mở khi tải.</small>
+    </footer>
   </section>
   <aside hidden lang="vi">
     <div><div id="progressText" role="status"></div><progress value="0" max="1"></progress></div>
@@ -89,6 +142,31 @@
   let manual = null, format = 'pdf', scope = V.position().known ? 'all' : 'current';
   let running = false, paused = false, cancelled = false, interrupted = false;
   let previewURL, outputURL, outputName, start, latest;
+  let thumbnailTask, thumbnailKey, previewPage, modified=false, exactPreview=false;
+  const settings = ['pdfMode','sizeMode','sourceWidth','quality','delay'];
+  const preferences = 'canvaDownloaderPreferences';
+  const filename = id('filename');
+  filename.value = F.filename(document.title);
+  id('hint').after(id('pdfModeLine'),id('sizeLine'),id('widthLine'),id('jpegLine'));
+  function remember() {
+    const saved = {format};
+    for (const name of settings) saved[name] = id(name).value;
+    chrome.storage.local.set({[preferences]:saved}).catch(()=>{});
+  }
+  chrome.storage.local.get(preferences).then(data=>{
+    const saved = data[preferences];
+    if (!saved || running || !host.isConnected || modified) return;
+    if (['pdf','png','jpg'].includes(saved.format)) format=saved.format;
+    for (const name of settings) {
+      const control=id(name);
+      if (name==='sourceWidth' ? Number.isInteger(Number(saved[name])) &&
+          Number(saved[name])>=64 && Number(saved[name])<=8192 :
+          Array.from(control.options).some(option=>option.value===saved[name])) {
+        control.value=saved[name];
+      }
+    }
+    update();
+  }).catch(()=>{});
   const revoke = url => { if (url) URL.revokeObjectURL(url); };
   function message(text='',error=false) {
     id('status').textContent = text;
@@ -100,7 +178,7 @@
     if (manual && manual.viewport !== V.viewport()) manual = null;
     const title = document.title || 'Canva';
     id('title').textContent = id('title').title = title;
-    id('info').textContent = known ? 'Trang '+page+' / '+total : 'Chưa thấy bộ đếm · Chỉ lưu trang này';
+    id('info').textContent = known ? 'Trang '+page+' / '+total : 'Chỉ lưu trang này';
     for (const btn of root.querySelectorAll('.tabs button')) {
       btn.disabled = !known && btn.parentElement.id==='scope' && btn.dataset.v!=='current';
       btn.setAttribute('aria-pressed',String([format,scope].includes(btn.dataset.v)));
@@ -129,10 +207,64 @@
     id('pages').hidden = scope !== 'range';
     id('region').textContent = manual ? 'Khung tự chọn' : V.frame() ? 'Tự cắt theo trang' : 'Cần chọn vùng chụp';
     id('crop').textContent = manual ? 'Dùng tự động' : 'Chọn vùng';
-    id('save').textContent = scope==='range' ? 'Tải xuống' : 'Tải '+(scope==='all'?total:1)+' trang';
+    let count=scope==='all'?total:1;
+    if (scope==='range') {
+      try { count=F.range(id('pages').value,total).length; }
+      catch { count=0; }
+    }
+    const extension=format==='pdf'||count===1?format:'zip';
+    id('extension').textContent='.'+extension;
+    id('save').textContent=count?'Tải '+count+' trang · '+extension.toUpperCase():'Kiểm tra phạm vi trang';
+    id('save').disabled=!count;
+    id('note').textContent=!count?'Nhập số trang từ 1 đến '+total+', ví dụ 1-3, 5.':
+      !known?'Chưa nhận diện số trang. Hãy đợi Canva tải xong.':
+      !box?'Chọn vùng chụp để tiếp tục.':'Giữ tab Canva mở khi tải.';
+    if (!box && !id('region').dataset.missing) $('details').open=true;
+    id('region').dataset.missing=box?'':'yes';
+    if (previewPage!==page && previewURL) clearSample();
+    if (!running && !panel.hidden && box && !thumbnailTask && !document.hidden) {
+      const key=sampleKey(page,box);
+      if (key!==thumbnailKey) {
+        clearSample();
+        thumbnailKey=key;
+        thumbnailTask=thumbnail(page,box).finally(()=>{thumbnailTask=null;});
+      }
+    }
   }
+  function sampleKey(page,box) {
+    return [location.pathname,page,V.viewport(),box.x,box.y,box.width,box.height].join('/');
+  }
+  async function thumbnail(page,box) {
+    const check=()=>{
+      if (!host.isConnected || document.hidden || V.position().page!==page || panel.hidden)
+        throw new Error();
+    };
+    try {
+      const item=await V.shot(host,box,'image/png',1,check,'screen');
+      check();
+      previewURL=URL.createObjectURL(item.blob);
+      id('thumb').src=previewURL;
+      id('thumb').hidden=false;
+      id('dims').textContent='Xem trước · Trang '+page;
+      id('sample').hidden=false;
+      previewPage=page;
+    } catch {
+      if (host.isConnected && !panel.hidden) {
+        id('thumb').hidden=true;
+        id('dims').textContent='Có thể xem trước trong Tùy chỉnh nâng cao.';
+        id('sample').hidden=false;
+      }
+    }
+  }
+  id('pages').oninput=()=>{message(); update();};
+  filename.onkeydown=e=>{if(e.key==='Enter') id('save').click();};
   for (const btn of root.querySelectorAll('.tabs button')) btn.onclick = () => {
-    if (btn.parentElement.id==='format') format = btn.dataset.v;
+    if (btn.parentElement.id==='format') {
+      if (exactPreview) clearSample();
+      format = btn.dataset.v;
+      modified=true;
+      remember();
+    }
     else scope = btn.dataset.v;
     message();
     update();
@@ -142,9 +274,17 @@
     id('sample').hidden=true;
     revoke(previewURL);
     previewURL=null;
+    previewPage=null;
+    exactPreview=false;
+    thumbnailKey=null;
   }
-  for (const name of ['pdfMode','sizeMode','sourceWidth','quality']) {
-    id(name).oninput=()=>{ clearSample(); update(); };
+  for (const name of settings) {
+    id(name).oninput=()=>{
+      if (exactPreview) clearSample();
+      modified=true;
+      remember();
+      update();
+    };
   }
   function showPanel() {
     overlay.hidden = bar.hidden = true;
@@ -219,28 +359,30 @@
     a.click();
   }
   id('again').onclick = download;
-  async function buildFile(captures, kind, title, known, checkpoint, vectorPdf = false) {
+  async function buildFile(captures, kind, title, checkpoint, vectorPdf = false) {
     const single = captures.length===1, pdf=kind==='pdf';
     const blob=pdf?(vectorPdf?await F.mergePdf(captures.map(c=>c.bytes),title,checkpoint):F.pdf(captures)):
       single?captures[0].blob:await F.zip(captures,kind,checkpoint);
     await checkpoint();
-    const name=title+(single&&known?' - '+captures[0].number:'')+'.'+(pdf?'pdf':single?kind:'zip');
+    const name=title+'.'+(pdf?'pdf':single?kind:'zip');
     revoke(outputURL);
     outputURL=URL.createObjectURL(blob);
     outputName=name;
     download();
     id('again').hidden=false;
-    message('Đã tạo '+captures.length+' trang · '+(blob.size/1048576).toFixed(2)+' MB. Kiểm tra mục Tải xuống của Chrome.');
+    message('Đã tạo '+name+' · '+captures.length+' trang · '+(blob.size/1048576).toFixed(2)+' MB');
   }
   function clearPartial() {
     id('partial').hidden=true;
     id('partial').onclick=null;
   }
-  function offerPartial(captures, kind, title, known, vectorPdf = false) {
+  function offerPartial(captures, kind, title, vectorPdf = false) {
     const button=id('partial');
     button.hidden=false;
-    button.textContent='Lưu '+captures.length+' trang đã chụp';
+    button.textContent='Tải '+captures.length+' trang đã chụp · '+(kind==='pdf'||captures.length===1?kind.toUpperCase():'ZIP');
     button.onclick=async () => {
+      while (thumbnailTask) await thumbnailTask;
+      if (running || !host.isConnected || button.hidden) return;
       running=true;
       cancelled=false;
       panel.hidden=true;
@@ -248,7 +390,7 @@
       id('pause').disabled=true;
       id('progressText').textContent=vectorPdf?'Đang gộp PDF Vector…':'Đang tạo tệp…';
       try {
-        await buildFile(captures,kind,title+' - phần đã chụp',known,() => {
+        await buildFile(captures,kind,title+' - phần đã chụp',() => {
           if (cancelled) throw new Error('Đã hủy.');
         },vectorPdf);
         clearPartial();
@@ -258,10 +400,13 @@
   }
   async function run(preview) {
     if (running) return;
+    while (thumbnailTask) await thumbnailTask;
+    if (running || !host.isConnected) return;
+    running=true;
     update();
     const initial=V.position(), path=location.pathname;
     let size=V.viewport();
-    const title=F.filename(document.title);
+    const title=F.filename(filename.value.trim().replace(/\.(pdf|png|jpg|zip)$/i,'') || document.title);
     const captures=[];
     const initialBox=manual || V.frame();
     const mode=id('sizeMode').value, sourceWidth=id('sourceWidth').value;
@@ -269,17 +414,20 @@
     const useCdpRaster=!isVectorPdf && mode!=='screen' && !manual && !!initialBox?.node;
     const useDebugger=isVectorPdf || useCdpRaster;
     let debuggerActive=false;
-    const check = () => {
-      if (cancelled) throw new Error('Đã hủy.');
-      if (interrupted || document.hidden || location.pathname!==path)
-        throw new Error('Tab đã thay đổi. Hãy giữ nguyên tab Canva khi chụp.');
-      if (size!==V.viewport()) throw new Error('Kích thước cửa sổ đã đổi. Kiểm tra khung rồi thử lại.');
-    };
     const checkSession = () => {
       if (cancelled) throw new Error('Đã hủy.');
       if (interrupted || document.hidden || location.pathname!==path)
         throw new Error('Tab đã thay đổi. Hãy giữ nguyên tab Canva khi chụp.');
     };
+    const check = () => {
+      checkSession();
+      if (size!==V.viewport()) throw new Error('Kích thước cửa sổ đã đổi. Kiểm tra khung rồi thử lại.');
+    };
+    async function finishCheckpoint() {
+      if (cancelled) throw new Error('Đã hủy.');
+      while (paused && !cancelled) await V.sleep(120);
+      if (cancelled) throw new Error('Đã hủy.');
+    }
     async function checkpoint() {
       check();
       while (paused) { await V.sleep(120); check(); }
@@ -292,7 +440,6 @@
       const type = format==='jpg' ? 'image/jpeg' : format==='pdf' && !preview ? 'application/pdf' : 'image/png';
       const targetSpec = isVectorPdf ? F.vectorTarget(initialBox) : F.target(initialBox,mode,sourceWidth);
       if (!preview) clearPartial();
-      running=true;
       paused=cancelled=interrupted=false;
       panel.hidden=true;
       bar.hidden=false;
@@ -300,7 +447,7 @@
       progress.value=0;
       id('pause').textContent='Tạm dừng';
       id('pause').disabled=preview;
-      id('again').hidden=true;
+      if (!preview) id('again').hidden=true;
       message();
       clearSample();
       if (useDebugger) {
@@ -315,8 +462,10 @@
       }
       const delay=Number(id('delay').value);
       let bytes=0;
+      let elapsed=0;
       for (const page of pages) {
         await checkpoint();
+        const started=performance.now();
         const moving = n => {id('progressText').textContent='Chuyển đến trang '+n+'…';};
         moving(page);
         await V.go(page,check,moving);
@@ -326,7 +475,10 @@
           if (initial.known && (pos.page!==page || pos.total!==initial.total || !pos.known))
             throw new Error('Số trang thay đổi khi đang chụp trang '+page+'.');
         };
-        id('progressText').textContent=preview?'Đang xem trước…':'Trang '+page+' · '+(captures.length+1)+'/'+pages.length;
+        const done=captures.length;
+        const eta=done ? Math.ceil(elapsed*(pages.length-done)/done/1000) : 0;
+        id('progressText').textContent=preview?'Đang xem trước…':
+          'Trang '+page+' · '+Math.round(done/pages.length*100)+'%'+(eta?' · Còn khoảng '+eta+' giây':'');
         await V.settle(manual,verify,delay);
         await checkpoint();
         verify();
@@ -356,27 +508,33 @@
             id('thumb').hidden=false;
             id('dims').textContent='Trang '+page+' · '+item.width+' × '+item.height+' px';
           }
+          previewPage=page;
+          exactPreview=true;
+          thumbnailKey=null;
           id('sample').hidden=false;
           return;
         }
+        elapsed+=performance.now()-started;
         captures.push({...item,number:page});
         progress.value=captures.length;
         bytes+=item.bytes?item.bytes.byteLength:item.blob.size;
         if (bytes > 1024*1024*1024) throw new Error('Tổng dữ liệu vượt 1 GB. Hãy tải từng nhóm trang.');
       }
-      await checkpoint();
+      // Chrome restores the original viewport when the debugger session ends.
+      // Captured files are independent of the viewport and active tab.
+      await finishCheckpoint();
       if (debuggerActive) {
         debuggerActive=false;
         await V.endSession();
         bar.classList.remove('emulated');
       }
       id('progressText').textContent=isVectorPdf?'Đang gộp PDF Vector…':'Đang tạo tệp…';
-      await buildFile(captures,format,title,initial.known,checkpoint,isVectorPdf);
+      await buildFile(captures,format,title,finishCheckpoint,isVectorPdf);
     } catch(e) {
       let reason=cancelled?'Đã hủy, chưa lưu tệp.':(e.message || 'Không chụp được trang.');
       if (!cancelled && captures.length) {
         reason+=' Trang cuối đã chụp là '+captures.at(-1).number+'.';
-        offerPartial(captures,format,title,initial.known,isVectorPdf);
+        offerPartial(captures,format,title,isVectorPdf);
       }
       message(reason,!cancelled);
     } finally {
@@ -387,8 +545,13 @@
       bar.classList.remove('emulated');
       running=false;
       cancelled=false;
+      if (preview && !id('sample').hidden) {
+        const box=manual || V.frame();
+        if (box) thumbnailKey=sampleKey(previewPage,box);
+      } else if (id('sample').hidden) thumbnailKey=null;
       showPanel();
-      if (id('status').textContent || preview) panel.scrollTop = panel.scrollHeight;
+      if (preview) panel.scrollTop=0;
+      else if (id('status').textContent) panel.scrollTop = panel.scrollHeight;
     }
   }
   id('preview').onclick=()=>run(true);

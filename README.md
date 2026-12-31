@@ -19,8 +19,10 @@ Giữ thư mục đã giải nén ở vị trí cố định để Chrome có th
 
 1. Mở liên kết Canva và chờ slide hiển thị. Nếu dùng link rút gọn `canva.link`, hãy đợi trình duyệt chuyển đến trang `/view`.
 2. Đóng hộp thoại che slide rồi nhấn biểu tượng **Canva Downloader**.
-3. Chọn định dạng **PDF**, **PNG** hoặc **JPG**. Với PDF, mở **Tùy chỉnh** để chọn **Vector** cho chữ sắc nét hoặc **Ảnh chất lượng cao**. Khi tải nhiều trang dưới dạng PNG hoặc JPG, tiện ích gộp các ảnh vào một tệp ZIP.
+3. Chọn định dạng **PDF**, **PNG** hoặc **JPG** và chất lượng ngay bên dưới. Với PDF, chọn **Vector** cho chữ sắc nét hoặc **Ảnh chất lượng cao**. Khi tải nhiều trang dưới dạng PNG hoặc JPG, tiện ích gộp các ảnh vào một tệp ZIP.
 4. Chọn **Tất cả**, **Trang này** hoặc **Tùy chọn**. Ví dụ, nhập `1-3, 5, 8` để tải các trang 1, 2, 3, 5 và 8.
-5. Nhấn **Xem trước** để kiểm tra kết quả, sau đó nhấn **Tải xuống**. Giữ tab Canva mở và giữ nguyên kích thước cửa sổ, mức thu phóng cho đến khi hoàn tất.
+5. Kiểm tra ảnh thu nhỏ, sửa **Tên tệp** nếu cần rồi nhấn nút **Tải**. Giữ tab Canva mở và giữ nguyên kích thước cửa sổ, mức thu phóng cho đến khi hoàn tất.
+
+Trong **Tùy chỉnh nâng cao**, bạn có thể xem trước chất lượng xuất, chọn vùng chụp và điều chỉnh thời gian chờ giữa các trang. Tiện ích lưu định dạng, chất lượng và thời gian chờ trong Chrome.
 
 Khi xuất PDF Vector, Chrome có thể hiện thông báo gỡ lỗi tạm thời. Tiện ích dùng quyền này để tạo PDF và kết thúc phiên gỡ lỗi sau khi xuất xong.
