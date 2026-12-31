@@ -19,7 +19,7 @@ Giữ thư mục đã giải nén ở vị trí cố định để Chrome có th
 
 1. Mở liên kết Canva và chờ slide hiển thị. Nếu dùng link rút gọn `canva.link`, hãy đợi trình duyệt chuyển đến trang `/view`.
 2. Đóng hộp thoại che slide rồi nhấn biểu tượng **Canva Downloader**.
-3. Chọn định dạng **PDF**, **PNG** hoặc **JPG** và chất lượng ngay bên dưới. Với PDF, chọn **Vector** cho chữ sắc nét hoặc **Ảnh chất lượng cao**. Khi tải nhiều trang dưới dạng PNG hoặc JPG, tiện ích gộp các ảnh vào một tệp ZIP.
+3. Chọn định dạng **PDF**, **PPTX**, **PNG** hoặc **JPG** và chất lượng ngay bên dưới. Với PDF, chọn **Vector** cho chữ sắc nét hoặc **Ảnh chất lượng cao**. Khi tải nhiều trang dưới dạng PNG hoặc JPG, tiện ích gộp các ảnh vào một tệp ZIP.
 4. Chọn **Tất cả**, **Trang này** hoặc **Tùy chọn**. Ví dụ, nhập `1-3, 5, 8` để tải các trang 1, 2, 3, 5 và 8.
 5. Kiểm tra ảnh thu nhỏ, sửa **Tên tệp** nếu cần rồi nhấn nút **Tải**. Giữ tab Canva mở và giữ nguyên kích thước cửa sổ, mức thu phóng cho đến khi hoàn tất.
 
@@ -27,6 +27,16 @@ Trong **Tùy chỉnh nâng cao**, bạn có thể xem trước chất lượng x
 
 Khi xuất PDF Vector, Chrome có thể hiện thông báo gỡ lỗi tạm thời. Tiện ích dùng quyền này để tạo PDF và kết thúc phiên gỡ lỗi sau khi xuất xong.
 
+
+## Xuất PowerPoint (.pptx)
+
+Chọn **PPTX** để tải các trang đã chọn vào một tệp PowerPoint theo tỷ lệ của trang đầu tiên.
+
+- **Ảnh nguyên bản** đặt một ảnh phủ kín mỗi slide. Chọn **PNG** để giữ chi tiết hoặc **JPG** để giảm dung lượng. Chọn kích thước **Siêu nét 4K** nếu cần ảnh độ phân giải cao.
+- **Tách chữ sửa được (Beta)** tạo hộp chữ theo từng dòng hiển thị, kể cả đoạn tự xuống dòng. Các phần in đậm, in nghiêng hoặc đổi màu trong cùng dòng có thể chỉnh sửa chung trong một hộp. Tiện ích dùng Arial thay cho mã phông nội bộ của Canva và điều chỉnh khoảng cách chữ theo chiều rộng gốc. Chữ nằm trong ảnh, chữ xoay và chữ có bóng vẫn nằm trên ảnh nền. Khi dùng **Chọn vùng**, toàn bộ vùng được lưu thành ảnh.
+- **Chuyển trang** cho phép chọn **Không**, **Mờ dần** hoặc **Đẩy ngang**. Đây là hiệu ứng PowerPoint áp dụng cho cả bài. Chuyển động của từng đối tượng và video trên Canva được ghi lại dưới dạng hình tĩnh.
+
+Ảnh xem trước hiển thị trang gốc. Sau khi tải ở chế độ Beta, xem số hộp chữ đã tách trong thông báo và mở tệp để kiểm tra phông chữ. Nếu PowerPoint thay phông hoặc chữ bị lệch, chọn **Ảnh nguyên bản**.
 
 ## Phiên bản và kiểm thử
 

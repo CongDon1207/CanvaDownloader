@@ -119,15 +119,23 @@ globalThis.CanvaFiles = (() => {
     return n;
   });
   // Store already compressed PNG/JPEG data unchanged in a standard ZIP32 archive.
-  async function zip(pages, ext, checkpoint = () => {}) {
+  function zip(pages, ext, checkpoint) {
+    const entries = pages.map(({blob, number}) => ({
+      path: 'Trang-'+String(number).padStart(3,'0')+'.'+ext, blob
+    }));
+    return packZip(entries, checkpoint);
+  }
+
+  async function packZip(entries, checkpoint = () => {}, type = 'application/zip') {
+    if (entries.length > 65535) throw new Error('Quá nhiều tệp. Hãy tải từng nhóm trang.');
     const parts = [], directory = [];
     let offset = 0, dirSize = 0;
     const now = new Date();
     const date = (now.getFullYear()-1980)<<9 | (now.getMonth()+1)<<5 | now.getDate();
     const time = now.getHours()<<11 | now.getMinutes()<<5 | now.getSeconds()>>1;
-    for (const {blob, number} of pages) {
+    for (const {blob, path} of entries) {
       await checkpoint();
-      const name = encode('Trang-'+String(number).padStart(3,'0')+'.'+ext);
+      const name = encode(path);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       let crc = -1;
       for (const b of bytes) crc = crcTable[(crc ^ b)&255] ^ (crc>>>8);
@@ -153,11 +161,11 @@ globalThis.CanvaFiles = (() => {
     }
     const end = new DataView(new ArrayBuffer(22));
     end.setUint32(0,0x06054b50,true);
-    end.setUint16(8,pages.length,true);
-    end.setUint16(10,pages.length,true);
+    end.setUint16(8,entries.length,true);
+    end.setUint16(10,entries.length,true);
     end.setUint32(12,dirSize,true);
     end.setUint32(16,offset,true);
-    return new Blob([...parts,...directory,end],{type:'application/zip'});
+    return new Blob([...parts,...directory,end],{type});
   }
 
   function mergePdf(pagesBytes, title, checkpoint) {
@@ -167,7 +175,7 @@ globalThis.CanvaFiles = (() => {
     return globalThis.CanvaPdfMerge.merge(pagesBytes, title, checkpoint);
   }
 
-  return {range,filename,target,vectorTarget,base64ToBytes,lossless,pdf,mergePdf,zip};
+  return {range,filename,target,vectorTarget,base64ToBytes,lossless,pdf,mergePdf,zip,packZip};
 })();
 
 if (typeof module !== 'undefined') module.exports = globalThis.CanvaFiles;

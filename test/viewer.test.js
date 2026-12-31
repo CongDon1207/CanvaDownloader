@@ -42,6 +42,6 @@ test('popup injects the expected scripts on a supported viewer URL without more 
       scripting:{executeScript:async o=>calls.push(JSON.parse(JSON.stringify(o)))}}});
   vm.runInContext(read('scope.js'),ctx);await vm.runInContext(read('launch.js'),ctx);
   assert.equal(version.textContent,'v'+manifest.version);
-  assert.deepEqual(calls,[{target:{tabId:17},files:['pdfmerge.js','core.js','viewer.js','panel.js']},'close']);
+  assert.deepEqual(calls,[{target:{tabId:17},files:['pdfmerge.js','core.js','pptx.js','viewer.js','panel.js']},'close']);
   assert.equal(manifest.action.default_popup,'launch.html');assert.equal(manifest.background.service_worker,'capture.js');
 });

@@ -7,7 +7,7 @@
     return;
   }
   await chrome.scripting.executeScript({
-    target: {tabId: tab.id}, files: ['pdfmerge.js', 'core.js', 'viewer.js', 'panel.js']
+    target: {tabId: tab.id}, files: ['pdfmerge.js', 'core.js', 'pptx.js', 'viewer.js', 'panel.js']
   });
   window.close();
 })().catch(() => {

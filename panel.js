@@ -71,8 +71,23 @@
     <div class="meta"><b id="title"></b><div id="info"></div></div>
     <div id="sample" hidden><img id="thumb" alt="Ảnh xem trước"><small id="dims"></small></div>
     <h2>Định dạng</h2>
-    <div class="tabs" id="format"><button data-v="pdf">PDF</button><button data-v="png">PNG</button><button data-v="jpg">JPG</button></div>
+    <div class="tabs" id="format"><button data-v="pdf">PDF</button><button data-v="pptx">PPTX</button><button data-v="png">PNG</button><button data-v="jpg">JPG</button></div>
     <p id="hint"></p>
+    <div id="powerpoint" hidden>
+      <label class="line">Nội dung<select id="pptMode">
+        <option value="image">Ảnh nguyên bản</option>
+        <option value="editable">Tách chữ sửa được (Beta)</option>
+      </select></label>
+      <label class="line">Ảnh nền<select id="pptImage">
+        <option value="png">PNG · Giữ chi tiết</option>
+        <option value="jpg">JPG · Có nén</option>
+      </select></label>
+      <label class="line">Chuyển trang<select id="pptTransition">
+        <option value="none">Không</option>
+        <option value="fade">Mờ dần</option>
+        <option value="push">Đẩy ngang</option>
+      </select></label>
+    </div>
     <label class="line" id="pdfModeLine">Chế độ PDF<select id="pdfMode"><option value="vector">Vector (chữ nét gốc)</option><option value="raster">Ảnh chất lượng cao</option></select></label>
     <label class="line" id="sizeLine">Kích thước<select id="sizeMode"><option value="auto">Siêu nét 4K (2x)</option><option value="hd">Chuẩn Full HD (1x)</option><option value="custom">Nhập chiều rộng gốc</option><option value="screen">Theo màn hình (nhanh)</option></select></label>
     <label class="line" id="widthLine" hidden>Chiều rộng (px)<input type="number" min="64" max="8192" value="3840" id="sourceWidth"></label>
@@ -109,7 +124,7 @@
   let running = false, paused = false, cancelled = false, interrupted = false;
   let previewURL, outputURL, outputName, start, latest;
   let thumbnailTask, thumbnailKey, previewPage, modified=false, exactPreview=false;
-  const settings = ['pdfMode','sizeMode','sourceWidth','quality','delay'];
+  const settings = ['pdfMode','sizeMode','sourceWidth','quality','delay','pptMode','pptImage','pptTransition'];
   const preferences = 'canvaDownloaderPreferences';
   const filename = id('filename');
   filename.value = F.filename(document.title);
@@ -121,7 +136,7 @@
   chrome.storage.local.get(preferences).then(data=>{
     const saved = data[preferences];
     if (!saved || running || !host.isConnected || modified) return;
-    if (['pdf','png','jpg'].includes(saved.format)) format=saved.format;
+    if (['pdf','pptx','png','jpg'].includes(saved.format)) format=saved.format;
     for (const name of settings) {
       const control=id(name);
       if (name==='sourceWidth' ? Number.isInteger(Number(saved[name])) &&
@@ -136,6 +151,12 @@
   function message(text='',error=false) {
     id('status').textContent = text;
     id('status').className = error ? 'error' : '';
+  }
+  function outputExtension(kind,count) {
+    return count>1 && (kind==='png' || kind==='jpg') ? 'zip' : kind;
+  }
+  function imageFormat() {
+    return format==='pptx' ? id('pptImage').value : format;
   }
   function update() {
     const {page,total,known} = V.position();
@@ -152,10 +173,12 @@
     const mode=id('sizeMode').value;
     const isVectorPdf=format==='pdf' && id('pdfMode').value==='vector' && !manual && !!box?.node;
     id('pdfModeLine').hidden=format!=='pdf' || !!manual;
+    id('powerpoint').hidden=format!=='pptx';
+    id('pptMode').disabled=!!manual;
     id('sizeLine').hidden=isVectorPdf;
     id('sizeMode').disabled=!!manual;
     id('widthLine').hidden=isVectorPdf || !!manual || mode!=='custom';
-    id('jpegLine').hidden=format!=='jpg';
+    id('jpegLine').hidden=imageFormat()!=='jpg';
     if (isVectorPdf) {
       id('hint').textContent = 'PDF Vector · Chữ nét gốc, có thể bôi đen & tìm kiếm.';
     } else {
@@ -166,8 +189,15 @@
           if (goal) dims=goal.width+' × '+goal.height+' px';
         } catch { dims='Kiểm tra chiều rộng'; }
       }
-      id('hint').textContent = dims+' · '+(format==='pdf' ? 'PDF ảnh, nén không mất dữ liệu.' :
-        format==='png'?'PNG không mất dữ liệu.':'JPG có nén.');
+      const hints = {
+        pdf:'PDF ảnh, nén không mất dữ liệu.',
+        png:'PNG không mất dữ liệu.',
+        jpg:'JPG có nén.',
+        pptx:manual ? 'Vùng tự chọn sẽ được lưu thành ảnh trong PowerPoint.' :
+          id('pptMode').value==='editable' ? 'Tách theo dòng. Phông chữ có thể thay đổi trong PowerPoint.' :
+          'Mỗi trang là một ảnh trong PowerPoint.'
+      };
+      id('hint').textContent = dims+' · '+hints[format];
     }
     id('pages').hidden = scope !== 'range';
     id('region').textContent = manual ? 'Khung tự chọn' : box ? 'Tự cắt theo trang' : 'Cần chọn vùng chụp';
@@ -177,7 +207,7 @@
       try { count=F.range(id('pages').value,total).length; }
       catch { count=0; }
     }
-    const extension=format==='pdf'||count===1?format:'zip';
+    const extension=outputExtension(format,count);
     id('extension').textContent='.'+extension;
     id('save').textContent=count?'Tải '+count+' trang · '+extension.toUpperCase():'Kiểm tra phạm vi trang';
     id('save').disabled=!count;
@@ -324,27 +354,36 @@
     a.click();
   }
   id('again').onclick = download;
-  async function buildFile(captures, kind, title, checkpoint, vectorPdf = false) {
-    const single = captures.length===1, pdf=kind==='pdf';
-    const blob=pdf?(vectorPdf?await F.mergePdf(captures.map(c=>c.bytes),title,checkpoint):F.pdf(captures)):
-      single?captures[0].blob:await F.zip(captures,kind,checkpoint);
+  async function buildFile(captures, options, title, checkpoint) {
+    const {kind,vectorPdf,transition,editable}=options;
+    const extension=outputExtension(kind,captures.length);
+    let blob;
+    if (kind==='pptx') {
+      blob=await globalThis.CanvaPptx.build(captures,transition,checkpoint);
+    } else if (kind==='pdf') {
+      blob=vectorPdf ? await F.mergePdf(captures.map(c=>c.bytes),title,checkpoint) : F.pdf(captures);
+    } else {
+      blob=captures.length===1 ? captures[0].blob : await F.zip(captures,kind,checkpoint);
+    }
     await checkpoint();
-    const name=title+'.'+(pdf?'pdf':single?kind:'zip');
+    const name=title+'.'+extension;
     revoke(outputURL);
     outputURL=URL.createObjectURL(blob);
     outputName=name;
     download();
     id('again').hidden=false;
-    message('Đã tạo '+name+' · '+captures.length+' trang · '+(blob.size/1048576).toFixed(2)+' MB');
+    const textCount=editable ? captures.reduce((sum,page)=>sum+page.lines.length,0) : 0;
+    const note=editable ? ' · '+textCount+' hộp chữ sửa được' : '';
+    message('Đã tạo '+name+' · '+captures.length+' trang · '+(blob.size/1048576).toFixed(2)+' MB'+note);
   }
   function clearPartial() {
     id('partial').hidden=true;
     id('partial').onclick=null;
   }
-  function offerPartial(captures, kind, title, vectorPdf = false) {
+  function offerPartial(captures, options, title) {
     const button=id('partial');
     button.hidden=false;
-    button.textContent='Tải '+captures.length+' trang đã chụp · '+(kind==='pdf'||captures.length===1?kind.toUpperCase():'ZIP');
+    button.textContent='Tải '+captures.length+' trang đã chụp · '+outputExtension(options.kind,captures.length).toUpperCase();
     button.onclick=async () => {
       while (thumbnailTask) await thumbnailTask;
       if (running || !host.isConnected || button.hidden) return;
@@ -353,11 +392,11 @@
       panel.hidden=true;
       bar.hidden=false;
       id('pause').disabled=true;
-      id('progressText').textContent=vectorPdf?'Đang gộp PDF Vector…':'Đang tạo tệp…';
+      id('progressText').textContent=options.vectorPdf?'Đang gộp PDF Vector…':'Đang tạo tệp…';
       try {
-        await buildFile(captures,kind,title+' - phần đã chụp',() => {
+        await buildFile(captures,options,title+' - phần đã chụp',() => {
           if (cancelled) throw new Error('Đã hủy.');
-        },vectorPdf);
+        });
         clearPartial();
       } catch(e) { message(e.message,true); }
       finally { running=false; showPanel(); }
@@ -371,11 +410,15 @@
     update();
     const initial=V.position(), path=location.pathname;
     let size=V.viewport();
-    const title=F.filename(filename.value.trim().replace(/\.(pdf|png|jpg|zip)$/i,'') || document.title);
+    const title=F.filename(filename.value.trim().replace(/\.(pdf|pptx|png|jpg|zip)$/i,'') || document.title);
     const captures=[];
     const initialBox=manual || V.frame();
     const mode=id('sizeMode').value, sourceWidth=id('sourceWidth').value;
     const isVectorPdf=format==='pdf' && id('pdfMode').value==='vector' && !manual && !!initialBox?.node;
+    const options={
+      kind:format, vectorPdf:isVectorPdf, transition:id('pptTransition').value,
+      editable:format==='pptx' && id('pptMode').value==='editable' && !manual && !preview
+    };
     const useCdpRaster=!isVectorPdf && mode!=='screen' && !manual && !!initialBox?.node;
     const useDebugger=isVectorPdf || useCdpRaster;
     let debuggerActive=false;
@@ -402,7 +445,7 @@
         F.range(scope==='all'?'1-'+initial.total:id('pages').value,initial.total);
       if (!manual && !initialBox) throw new Error('Bấm Chọn vùng rồi kéo chuột quanh trang cần lưu.');
       if (visualViewport?.scale !== 1) throw new Error('Hãy đặt lại thu phóng bằng Ctrl + 0.');
-      const type = format==='jpg' ? 'image/jpeg' : format==='pdf' && !preview ? 'application/pdf' : 'image/png';
+      const type = imageFormat()==='jpg' ? 'image/jpeg' : format==='pdf' && !preview ? 'application/pdf' : 'image/png';
       const targetSpec = isVectorPdf ? F.vectorTarget(initialBox) : F.target(initialBox,mode,sourceWidth);
       if (!preview) clearPartial();
       paused=cancelled=interrupted=false;
@@ -450,10 +493,13 @@
         let item;
         if (isVectorPdf) {
           item=await V.printPdfSlide(host,verify,preview);
-        } else if (useCdpRaster) {
-          item=await V.cdpShotSlide(host,type,Number(id('quality').value),targetSpec,verify);
         } else {
-          item=await V.shot(host,manual,type,Number(id('quality').value),verify);
+          const quality=Number(id('quality').value);
+          const capture=()=>useCdpRaster ? V.cdpShotSlide(host,type,quality,targetSpec,verify) :
+            V.shot(host,manual,type,quality,verify);
+          const box=options.editable && V.frame();
+          if (options.editable && !box) throw new Error('Chưa nhận diện khung để tách chữ.');
+          item=options.editable ? await globalThis.CanvaPptx.captureEditable(box,capture) : await capture();
         }
         verify();
         if (preview) {
@@ -494,12 +540,12 @@
         bar.classList.remove('emulated');
       }
       id('progressText').textContent=isVectorPdf?'Đang gộp PDF Vector…':'Đang tạo tệp…';
-      await buildFile(captures,format,title,finishCheckpoint,isVectorPdf);
+      await buildFile(captures,options,title,finishCheckpoint);
     } catch(e) {
       let reason=cancelled?'Đã hủy, chưa lưu tệp.':(e.message || 'Không chụp được trang.');
       if (!cancelled && captures.length) {
         reason+=' Trang cuối đã chụp là '+captures.at(-1).number+'.';
-        offerPartial(captures,format,title,isVectorPdf);
+        offerPartial(captures,options,title);
       }
       message(reason,!cancelled);
     } finally {
