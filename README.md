@@ -1,0 +1,26 @@
+# Canva Downloader
+
+Canva Downloader là tiện ích dành cho Google Chrome giúp bạn lưu bài trình chiếu từ liên kết xem Canva dạng `https://www.canva.com/design/…/view` về máy. Bạn có thể tải toàn bộ bài, một trang hoặc các trang tự chọn mà không cần mở trình chỉnh sửa.
+
+Chỉ sử dụng tiện ích với nội dung bạn được phép lưu. Đây là dự án độc lập, không thuộc Canva.
+
+## Cài đặt trên Chrome
+
+1. Dùng Chrome trên máy tính, phiên bản 116 trở lên.
+2. Trên trang GitHub của dự án, chọn **Code** → **Download ZIP** rồi giải nén tệp ZIP.
+3. Nhập `chrome://extensions/` vào thanh địa chỉ Chrome và nhấn Enter.
+4. Bật **Chế độ dành cho nhà phát triển** (Developer mode) ở góc trên bên phải.
+5. Nhấn **Tải tiện ích đã giải nén** (Load unpacked) và chọn thư mục chứa trực tiếp tệp `manifest.json`.
+6. Nhấn biểu tượng mảnh ghép trên thanh công cụ Chrome và ghim **Canva Downloader** để dễ truy cập.
+
+Giữ thư mục đã giải nén ở vị trí cố định để Chrome có thể tiếp tục tải tiện ích.
+
+## Tải bài trình chiếu
+
+1. Mở liên kết Canva và chờ slide hiển thị. Nếu dùng link rút gọn `canva.link`, hãy đợi trình duyệt chuyển đến trang `/view`.
+2. Đóng hộp thoại che slide rồi nhấn biểu tượng **Canva Downloader**.
+3. Chọn định dạng **PDF**, **PNG** hoặc **JPG**. Với PDF, mở **Tùy chỉnh** để chọn **Vector** cho chữ sắc nét hoặc **Ảnh chất lượng cao**. Khi tải nhiều trang dưới dạng PNG hoặc JPG, tiện ích gộp các ảnh vào một tệp ZIP.
+4. Chọn **Tất cả**, **Trang này** hoặc **Tùy chọn**. Ví dụ, nhập `1-3, 5, 8` để tải các trang 1, 2, 3, 5 và 8.
+5. Nhấn **Xem trước** để kiểm tra kết quả, sau đó nhấn **Tải xuống**. Giữ tab Canva mở và giữ nguyên kích thước cửa sổ, mức thu phóng cho đến khi hoàn tất.
+
+Khi xuất PDF Vector, Chrome có thể hiện thông báo gỡ lỗi tạm thời. Tiện ích dùng quyền này để tạo PDF và kết thúc phiên gỡ lỗi sau khi xuất xong.

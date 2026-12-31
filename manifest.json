@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Canva Downloader",
+  "version": "1.2.0",
+  "description": "Lưu các trang trình chiếu Canva bạn được phép lưu thành PDF vector, PNG hoặc JPG sắc nét ngay trên máy.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "debugger"],
+  "icons": { "16": "16.png", "32": "32.png", "48": "48.png", "128": "128.png" },
+  "action": {
+    "default_title": "Lưu bản xem Canva",
+    "default_popup": "launch.html"
+  },
+  "background": { "service_worker": "capture.js" }
+}
