@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Canva Downloader",
-  "version": "1.5.3",
+  "version": "1.5.8",
   "description": "Lưu bài trình chiếu Canva bạn được phép tải thành PDF, PowerPoint (PPTX), PNG hoặc JPG ngay trên máy.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "debugger", "storage"],
+  "host_permissions": ["https://drive.usercontent.google.com/*"],
   "icons": { "16": "16.png", "32": "32.png", "48": "48.png", "128": "128.png" },
   "action": {
     "default_title": "Lưu bản xem Canva",

@@ -41,7 +41,7 @@ test('if startup is cancelled after Chrome attached, release debugger immediatel
   await assert.rejects(()=>v.beginSession(null,()=>{throw Error('cancel');}),/cancel/);
   assert.deepEqual(sent,['debuggerBegin','debuggerEnd']);
 });
-test('popup injects the expected scripts on a supported viewer URL without more permissions',async()=>{
+test('popup injects the viewer scripts and limits host access to the Drive download origin',async()=>{
   const calls=[],version={},p={},manifest=JSON.parse(read('manifest.json'));
   const ctx=vm.createContext({URL,window:{close:()=>calls.push('close')},
     document:{getElementById:()=>version,querySelector:()=>p},chrome:{
@@ -49,6 +49,7 @@ test('popup injects the expected scripts on a supported viewer URL without more 
       scripting:{executeScript:async o=>calls.push(JSON.parse(JSON.stringify(o)))}}});
   vm.runInContext(read('scope.js'),ctx);await vm.runInContext(read('launch.js'),ctx);
   assert.equal(version.textContent,'v'+manifest.version);
-  assert.deepEqual(calls,[{target:{tabId:17},files:['pdfmerge.js','core.js','pptx.js','viewer.js','panel.js']},'close']);
+  assert.deepEqual(manifest.host_permissions,['https://drive.usercontent.google.com/*']);
+  assert.deepEqual(calls,[{target:{tabId:17},files:['pdfmerge.js','core.js','vendor/gifenc.js','media.js','pptx.js','viewer.js','panel.js']},'close']);
   assert.equal(manifest.action.default_popup,'launch.html');assert.equal(manifest.background.service_worker,'capture.js');
 });

@@ -26,6 +26,91 @@ const page = {
   blob:new Blob(['original bytes'],{type:'image/png'})
 };
 
+test('a Drive fallback links a single poster without affecting video relationships',async()=>{
+  const driveId='1-drive_File012345';
+  const card={blob:page.blob,driveId,x:0.6,y:0.1,width:0.3,height:0.8};
+  const videos=[{...card,driveId:undefined,kind:'mp4',file:new Blob(['original'])}];
+  const parts=await entries(await build([{...page,objects:[card],videos}],'none'));
+  const xml=parts.get('ppt/slides/slide1.xml').toString();
+  const rels=parts.get('ppt/slides/_rels/slide1.xml.rels').toString();
+  assert.ok(xml.includes('name="Google Drive"><a:hlinkClick r:id="rId5"'));
+  assert.ok(rels.includes('relationships/hyperlink" Target="https://drive.google.com/file/d/'+driveId+'/view" TargetMode="External"'));
+  assert.ok(xml.includes('a:videoFile r:link="rId6"'));
+  assert.equal(xml.match(/<p:video>/g).length,1);
+});
+
+test('GIF objects preserve the bytes, normalized crop, stacking and shared image parts',async()=>{
+  const blob=new Blob(['GIF89a original'],{type:'image/gif'});
+  const gif={blob,x:0,y:0,width:0.4,height:0.3,crop:[10000,20000,0,0],order:5};
+  const objects=[gif,{...gif,x:0.5,order:1}];
+  const parts=await entries(await build([{...page,objects}],'none'));
+  const xml=parts.get('ppt/slides/slide1.xml').toString();
+  assert.equal(parts.get('ppt/media/slide1-image1.gif').toString(),'GIF89a original');
+  assert.equal([...parts.keys()].filter(s=>s.endsWith('.gif')).length,1);
+  assert.match(xml,/name="GIF 2"[\s\S]*name="GIF 1"/);
+  assert.match(xml,/<a:srcRect l="10000" t="20000" r="0" b="0"\/>/);
+  assert.equal(parts.get('ppt/slides/_rels/slide1.xml.rels').toString().match(/slide1-image1.gif/g).length,2);
+  assert.match(parts.get('[Content_Types].xml').toString(),/Extension="gif" ContentType="image\/gif"/);
+});
+
+test('embedded MP4 and WebM have internal media and video links alongside YouTube',async()=>{
+  const base={blob:page.blob,x:0.2,y:0.4,width:0.4,height:0.3};
+  const videos=['mp4','webm'].map(kind=>({...base,kind,file:new Blob([kind]),muted:kind==='webm'}));
+  videos.push({...base,key:'vJY6pORKlGg',start:2593});
+  const parts=await entries(await build([{...page,videos}],'none'));
+  const xml=parts.get('ppt/slides/slide1.xml').toString();
+  const rels=parts.get('ppt/slides/_rels/slide1.xml.rels').toString();
+  assert.equal(rels.match(/TargetMode="External"/g).length,1);
+  assert.equal(xml.match(/<p:video>/g).length,3);
+  assert.equal(xml.match(/mute="1"/g).length,1);
+  for (const [i,kind] of ['mp4','webm'].entries()) {
+    const path='media/slide1-video'+(i+1)+'.'+kind;
+    assert.equal(parts.get('ppt/'+path).toString(),kind);
+    assert.ok(rels.includes('relationships/video" Target="../'+path+'"'));
+    assert.ok(rels.includes('office/2007/relationships/media" Target="../'+path+'"'));
+    assert.ok(xml.includes('r:embed="rId'+(7+2*i)+'"'));
+    assert.ok(xml.includes('r:link="rId'+(6+2*i)+'"'));
+  }
+});
+
+test('YouTube iframe parser accepts private mode and retains the actual start time',()=>{
+  const {youtubeEmbed}=globalThis.CanvaPptx;
+  const key='vJY6pORKlGg';
+  assert.deepEqual(youtubeEmbed('//www.youtube-nocookie.com/embed/'+key+'?start=2593'),{key,start:2593});
+  assert.deepEqual(youtubeEmbed('https://youtube.com/embed/'+key+'?t=42m48s'),{key,start:2568});
+  assert.deepEqual(youtubeEmbed('https://www.youtube.com/embed/'+key),{key,start:0});
+  for (const src of ['https://youtu.be/'+key,'https://www.youtube.com/watch?v='+key,
+    'https://youtube.com.example.org/embed/'+key,'https://youtube.com/embed/invalid',
+    'https://www.youtube.com/embed/'+key+'/extra','https://youtube.com@evil.test/embed/'+key])
+    assert.equal(youtubeEmbed(src),null);
+});
+
+test('PPTX links each online video to its own poster, playback target and click sequence',async()=>{
+  const rect={x:0.125,y:0.1,width:0.75,height:0.8};
+  const video={...rect,key:'vJY6pORKlGg',start:2593,title:'A & "B"',blob:new Blob(['cover']),order:2};
+  const videos=[video,{...video,key:'a-b_c0dEf12',start:0,order:1}];
+  const objects=[{...rect,blob:new Blob(['image']),order:3}];
+  const lines=[{...rect,runs:[],order:4}];
+  const parts=await entries(await build([{...page,objects,videos,lines},page],'fade'));
+  const slide=parts.get('ppt/slides/slide1.xml').toString();
+  const rels=parts.get('ppt/slides/_rels/slide1.xml.rels').toString();
+  assert.match(slide,/title="A &amp; &quot;B&quot;"/);
+  assert.match(slide,/<a:videoFile r:link="rId6"\/>[\s\S]*?<a:blip r:embed="rId4"/);
+  assert.match(slide,/<a:videoFile r:link="rId7"\/>[\s\S]*?<a:blip r:embed="rId5"/);
+  assert.match(slide,/<p:cNvPr id="6" name="Text/);
+  assert.match(slide,/spid="4"/);
+  assert.match(slide,/spid="5"/);
+  assert.equal(slide.match(/ppaction:\/\/media/g).length,2);
+  assert.equal(slide.match(/<p:video>/g).length,2);
+  const timingIds=[...slide.matchAll(/<p:cTn id="(\d+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(timingIds).size,timingIds.length);
+  assert.match(rels,/Id="rId6".*\/video" Target="https:\/\/www.youtube.com\/embed\/vJY6pORKlGg\?start=2593&amp;feature=oembed" TargetMode="External"/);
+  assert.match(rels,/Id="rId7".*\/embed\/a-b_c0dEf12\?feature=oembed" TargetMode="External"/);
+  assert.equal(parts.get('ppt/media/slide1-image2.png').toString(),'cover');
+  assert.doesNotMatch(parts.get('ppt/slides/slide2.xml').toString(),/videoFile|timing/);
+  await assert.rejects(build([{...page,videos:[{...video,key:'../bad'}]}]),/YouTube/);
+});
+
 test('PPTX stores images unchanged, links slides in selection order and applies transitions',async()=>{
   const jpeg = new Blob(['second image'],{type:'image/jpeg'});
   const deck = await build([page,{...page,number:9,blob:jpeg}],'push');

@@ -10,7 +10,7 @@ function harness(){
     let listener,remove;
     const chrome={
       storage:{session:{get:async k=>({[k]:storage[k]}),set:async o=>Object.assign(storage,o),remove:async k=>{delete storage[k];}}},
-      runtime:{onMessage:{addListener:fn=>{listener=fn;}}},
+      runtime:{onMessage:{addListener:fn=>{listener=fn;}},onConnect:{addListener:()=>{}}},
       tabs:{query:async()=>[tab],onRemoved:{addListener:fn=>{remove=fn;}}},
       debugger:{
         attach:async ({tabId})=>{calls.push('attach');if(attached.has(tabId))throw Error('Another debugger is already attached');attached.add(tabId);},

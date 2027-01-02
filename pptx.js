@@ -64,29 +64,102 @@ globalThis.CanvaPptx = (() => {
       <a:p><a:pPr algn="l"><a:buNone/></a:pPr>${runs}</a:p></p:txBody></p:sp>`;
   }
 
-  function picture(id,name,rect) {
-    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}"/>
+  function cropXml(crop) {
+    if (!crop?.some(Boolean)) return '';
+    const [l,t,r,b]=crop;
+    return `<a:srcRect l="${l}" t="${t}" r="${r}" b="${b}"/>`;
+  }
+
+  function picture(id,name,rect,crop,href) {
+    const props=href ? `<p:cNvPr id="${id}" name="Google Drive"><a:hlinkClick r:id="rId${href}"/></p:cNvPr>` :
+      `<p:cNvPr id="${id}" name="${name}"/>`;
+    return `<p:pic><p:nvPicPr>${props}
       <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
-      <p:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
+      <p:blipFill><a:blip r:embed="rId${id}"/>${cropXml(crop)}<a:stretch><a:fillRect/></a:stretch></p:blipFill>
       <p:spPr>${rect}</p:spPr></p:pic>`;
   }
 
-  function slide(page, width, height, transition) {
+  function videoShape(video,id,rect,links) {
+    const {key,start,title}=video;
+    let rel,extra='',name;
+    if (video.path) {
+      rel=links.push(['video',video.path]);
+      const media=links.push(['media',video.path]);
+      name='Video '+id;
+      extra=`<p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}">
+        <p14:media xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" r:embed="rId${media}"/>
+        </p:ext></p:extLst>`;
+    } else {
+      if (!/^[\w-]{11}$/.test(key) || !Number.isSafeInteger(start) || start<0)
+        throw new Error('Mã video hoặc thời gian YouTube không hợp lệ.');
+      const src='https://www.youtube.com/embed/'+key+'?'+(start?'start='+start+'&':'')+'feature=oembed';
+      rel=links.push(['video',src,true]);
+      name='YouTube '+key;
+    }
+    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}" title="${escapeXml(title || name)}">
+      <a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr>
+      <p:cNvPicPr><a:picLocks noRot="1" noChangeAspect="1"/></p:cNvPicPr>
+      <p:nvPr><a:videoFile r:link="rId${rel}"/>${extra}</p:nvPr></p:nvPicPr>
+      <p:blipFill><a:blip r:embed="rId${id}"/>${cropXml(video.crop)}<a:stretch><a:fillRect/></a:stretch></p:blipFill>
+      <p:spPr>${rect}</p:spPr></p:pic>`;
+  }
+
+  // PowerPoint creates one interactive click sequence and one media node per player.
+  function videoTiming(ids) {
+    if (!ids.length) return '';
+    let n=1;
+    const sequences=ids.map(({id,muted})=>{
+      const target=`<p:tgtEl><p:spTgt spid="${id}"/></p:tgtEl>`;
+      const click=`<p:cond evt="onClick" delay="0">${target}</p:cond>`;
+      const instant='<p:stCondLst><p:cond delay="0"/></p:stCondLst>';
+      return `<p:seq concurrent="1" nextAc="seek">
+        <p:cTn id="${++n}" restart="whenNotActive" fill="hold" evtFilter="cancelBubble" nodeType="interactiveSeq">
+          <p:stCondLst>${click}</p:stCondLst><p:endSync evt="end" delay="0"><p:rtn val="all"/></p:endSync>
+          <p:childTnLst><p:par><p:cTn id="${++n}" fill="hold">${instant}
+            <p:childTnLst><p:par><p:cTn id="${++n}" fill="hold">${instant}
+              <p:childTnLst><p:par><p:cTn id="${++n}" presetID="2" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="clickEffect">${instant}
+                <p:childTnLst><p:cmd type="call" cmd="togglePause"><p:cBhvr>
+                  <p:cTn id="${++n}" dur="1" fill="hold"/>${target}
+                </p:cBhvr></p:cmd></p:childTnLst>
+              </p:cTn></p:par></p:childTnLst>
+            </p:cTn></p:par></p:childTnLst>
+          </p:cTn></p:par></p:childTnLst>
+        </p:cTn><p:nextCondLst>${click}</p:nextCondLst>
+      </p:seq><p:video><p:cMediaNode vol="80000"${muted?' mute="1"':''}><p:cTn id="${++n}" fill="hold" display="0">
+        <p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn>${target}
+      </p:cMediaNode></p:video>`;
+    });
+    return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">
+      <p:childTnLst>${sequences.join('')}</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
+  }
+
+  function slide(page, width, height, transition,links) {
     const effect = transition==='fade' ? '<p:fade/>' : transition==='push' ? '<p:push dir="l"/>' : '';
     const background = picture(2,'Trang '+page.number,rectangle(0,0,width,height));
     const objects = page.objects || [];
     // Keep relationship IDs tied to media entries even when text sits between images.
     const layers = objects.map((obj,i)=>({
       order:obj.order ?? 0,
-      xml:picture(i+3,'Ảnh '+(i+1),rectangle(obj.x*width,obj.y*height,obj.width*width,obj.height*height))
+      xml:picture(i+3,(obj.blob.type==='image/gif'?'GIF ':'Ảnh ')+(i+1),
+        rectangle(obj.x*width,obj.y*height,obj.width*width,obj.height*height),obj.crop,
+        obj.driveId && /^[\w-]{10,128}$/.test(obj.driveId) &&
+          links.push(['hyperlink','https://drive.google.com/file/d/'+obj.driveId+'/view',true]))
     }));
-    for (const [i,line] of (page.lines || []).entries()) {
-      layers.push({order:line.order ?? 0,xml:textShape(line,i+3+objects.length,width,height)});
+    const videoIds=[];
+    for (const video of page.videos || []) {
+      const id=layers.length+3;
+      videoIds.push({id,muted:video.muted});
+      const rect=rectangle(video.x*width,video.y*height,video.width*width,video.height*height);
+      layers.push({order:video.order ?? 0,xml:videoShape(video,id,rect,links)});
+    }
+    for (const line of page.lines || []) {
+      layers.push({order:line.order ?? 0,xml:textShape(line,layers.length+3,width,height)});
     }
     layers.sort((a,b)=>a.order-b.order);
     return `<p:sld ${namespaces}><p:cSld><p:spTree>${group}
       ${background}${layers.map(layer=>layer.xml).join('')}</p:spTree></p:cSld>
       ${effect ? `<p:transition>${effect}</p:transition>` : ''}
+      ${videoTiming(videoIds)}
       </p:sld>`;
   }
 
@@ -108,8 +181,10 @@ globalThis.CanvaPptx = (() => {
       }
     }
     function relationships(path, targets) {
-      const links = targets.map(([kind,target],i)=>
-        `<Relationship Id="rId${i+1}" Type="${office}/${kind}" Target="${target}"/>`);
+      const links = targets.map(([kind,target,external],i)=>{
+        const type=kind==='media'?'http://schemas.microsoft.com/office/2007/relationships/media':office+'/'+kind;
+        return `<Relationship Id="rId${i+1}" Type="${type}" Target="${escapeXml(target)}"${external?' TargetMode="External"':''}/>`;
+      });
       xml(path, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.join('')}</Relationships>`);
     }
 
@@ -127,22 +202,34 @@ globalThis.CanvaPptx = (() => {
     relationships('ppt/slideLayouts/_rels/slideLayout1.xml.rels', [['slideMaster','../slideMasters/slideMaster1.xml']]);
 
     const targets = [['slideMaster','slideMasters/slideMaster1.xml']];
-    const ids = [];
+    const ids = [], stored=new Map();
+    function storeMedia(blob,path) {
+      if (!stored.has(blob)) {
+        entries.push({path:'ppt/'+path,blob});
+        stored.set(blob,'../'+path);
+      }
+      return stored.get(blob);
+    }
     for (const [index,page] of pages.entries()) {
       await checkpoint();
       const n = index+1;
       const ext = page.blob.type==='image/jpeg' ? 'jpg' : 'png';
       const media = `media/slide${n}.${ext}`;
       entries.push({path:'ppt/'+media, blob:page.blob});
-      xml(`ppt/slides/slide${n}.xml`, slide(page,width,height,transition), 'slide');
       const links = [
         ['slideLayout','../slideLayouts/slideLayout1.xml'], ['image','../'+media]
       ];
-      for (const [i,object] of (page.objects || []).entries()) {
-        const path = `media/slide${n}-image${i+1}.png`;
-        entries.push({path:'ppt/'+path,blob:object.blob});
-        links.push(['image','../'+path]);
+      const pictures=[...(page.objects || []),...(page.videos || [])];
+      for (const [i,object] of pictures.entries()) {
+        const extension=object.blob.type==='image/gif'?'gif':'png';
+        links.push(['image',storeMedia(object.blob,`media/slide${n}-image${i+1}.${extension}`)]);
       }
+      const videos=(page.videos || []).map((video,i)=>{
+        if (!video.file) return video;
+        if (!['mp4','webm'].includes(video.kind)) throw new Error('Định dạng video không được hỗ trợ.');
+        return {...video,path:storeMedia(video.file,`media/slide${n}-video${i+1}.${video.kind}`)};
+      });
+      xml(`ppt/slides/slide${n}.xml`, slide({...page,videos},width,height,transition,links), 'slide');
       relationships(`ppt/slides/_rels/slide${n}.xml.rels`,links);
       targets.push(['slide',`slides/slide${n}.xml`]);
       ids.push(`<p:sldId id="${256+index}" r:id="rId${n+1}"/>`);
@@ -157,6 +244,8 @@ globalThis.CanvaPptx = (() => {
       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
       <Default Extension="xml" ContentType="application/xml"/>
       <Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>
+      <Default Extension="gif" ContentType="image/gif"/>
+      <Default Extension="mp4" ContentType="video/mp4"/><Default Extension="webm" ContentType="video/webm"/>
       ${overrides.join('')}</Types>`);
     return globalThis.CanvaFiles.packZip(entries,checkpoint,mime);
   }
@@ -322,5 +411,99 @@ globalThis.CanvaPptx = (() => {
     }
   }
 
-  return {build,captureEditable};
+  function youtubeEmbed(src) {
+    let url;
+    try { url=new URL(src,'https://www.canva.com/'); } catch { return null; }
+    if (!/^https?:$/.test(url.protocol) || !/^(www\.)?youtube(-nocookie)?\.com$/.test(url.host)) return null;
+    const match=/^\/embed\/([\w-]{11})\/?$/.exec(url.pathname);
+    if (!match) return null;
+    const time=url.searchParams.get('start') || url.searchParams.get('t') || '';
+    const parts=/^(?:(\d+)h)?(?:(\d+)m)?(\d+)?s?$/.exec(time);
+    const seconds=parts ? Number(parts[1]||0)*3600+Number(parts[2]||0)*60+Number(parts[3]||0) : 0;
+    return {key:match[1],start:Number.isSafeInteger(seconds)?seconds:0};
+  }
+
+  async function videoCover(key,check) {
+    const canvas=new OffscreenCanvas(1280,720);
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#15171c';
+    ctx.fillRect(0,0,1280,720);
+    for (const size of ['maxresdefault','hqdefault']) {
+      check();
+      const img=new Image();
+      img.crossOrigin='anonymous';
+      img.referrerPolicy='no-referrer';
+      img.src='https://i.ytimg.com/vi/'+key+'/'+size+'.jpg';
+      let timer;
+      try {
+        const loaded=await Promise.race([img.decode().then(()=>true,()=>false),
+          new Promise(resolve=>{timer=setTimeout(()=>resolve(false),3500);})]);
+        if (!loaded || img.naturalWidth<320) continue;
+        const scale=Math.max(1280/img.naturalWidth,720/img.naturalHeight);
+        const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+        ctx.drawImage(img,(1280-w)/2,(720-h)/2,w,h);
+        break;
+      } finally {
+        clearTimeout(timer);
+        img.removeAttribute('src');
+      }
+    }
+    // Keep the player recognizable even when the thumbnail service is unavailable.
+    ctx.fillStyle='#f00';
+    ctx.beginPath();
+    ctx.roundRect(572,312,136,96,21);
+    ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.beginPath();
+    ctx.moveTo(626,336);
+    ctx.lineTo(668,360);
+    ctx.lineTo(626,384);
+    ctx.fill();
+    return canvas.convertToBlob({type:'image/png'});
+  }
+
+  async function captureMedia(box,order,check,capture,options) {
+    const {frames,skipped}=await globalThis.CanvaMedia.collect(box,order,check,options);
+    const covers=new Map();
+    for (const node of options.youtube ? box.node.querySelectorAll('iframe[src]') : []) {
+      const embed=youtubeEmbed(node.src);
+      if (!embed || !node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
+      const r=node.getBoundingClientRect();
+      const x=Math.max(box.x,r.left),y=Math.max(box.y,r.top);
+      const w=Math.min(box.x+box.width,r.right)-x,h=Math.min(box.y+box.height,r.bottom)-y;
+      if (w<1 || h<1) continue;
+      if (!covers.has(embed.key)) covers.set(embed.key,await videoCover(embed.key,check));
+      frames.push({node,src:node.src,item:{...embed,blob:covers.get(embed.key),title:node.title,order:order?.get(node),
+        x:(x-box.x)/box.width,y:(y-box.y)/box.height,width:w/box.width,height:h/box.height}});
+    }
+    if (!frames.length) return {...await capture(),skipped};
+    const verify=()=>{
+      check();
+      if (frames.some(({node,src})=>!box.node.contains(node) || (node.currentSrc || node.src)!==src))
+        throw new globalThis.CanvaView.LayerChanged('Ảnh động hoặc video đã thay đổi khi chụp.');
+    };
+    verify();
+    // Keep layout intact and avoid a second copy of the player on the background.
+    const marker='data-cd-video-'+Math.floor(performance.now()*1000);
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync(`[${marker}]{opacity:0!important;transition:none!important}`);
+    document.adoptedStyleSheets.push(sheet);
+    try {
+      for (const {node} of frames) node.setAttribute(marker,'');
+      const item=await capture();
+      verify();
+      const objects=[...(item.objects || [])],videos=[];
+      for (const frame of frames) {
+        if (frame.item.blob.type==='image/gif' || frame.item.driveId) objects.push(frame.item);
+        else videos.push(frame.item);
+      }
+      return {...item,videos,objects,skipped};
+    } finally {
+      for (const {node} of frames) node.removeAttribute(marker);
+      const index=document.adoptedStyleSheets.indexOf(sheet);
+      if (index>=0) document.adoptedStyleSheets.splice(index,1);
+    }
+  }
+
+  return {build,captureEditable,captureMedia,youtubeEmbed};
 })();

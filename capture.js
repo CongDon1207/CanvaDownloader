@@ -177,6 +177,62 @@ async function cdpShot(sender, message) {
 
 const handlers = {capture, debuggerBegin, debuggerEnd, printPdf, cdpShot};
 
+// A Canva page cannot fetch Drive attachments across origins. The worker
+// accepts only a file ID and never sends cookies or follows login redirects.
+async function driveVideo(port,id,controller) {
+  await checkTab(port.sender);
+  const response=await fetch('https://drive.usercontent.google.com/download?id='+id+'&export=download',{
+    credentials:'omit',redirect:'error',signal:controller.signal
+  });
+  const type=response.headers.get('Content-Type')?.split(';')[0].toLowerCase();
+  const size=Number(response.headers.get('Content-Length'));
+  const limit=256*1024*1024;
+  if (response.status!==200 || !['video/mp4','video/webm','application/octet-stream'].includes(type) ||
+      size>limit || !response.body) throw new Error('Drive không trả về video.');
+  // Chrome serializes extension messages as JSON. Send bounded blocks.
+  const reader=response.body.getReader();
+  let total=0,parts=[],length=0;
+  async function flush() {
+    const blob=new Blob(parts);
+    for (let pos=0;pos<blob.size;pos+=1024*1024) {
+      const encoded=await new Promise((resolve,reject)=>{
+        const file=new FileReader();
+        file.onload=()=>resolve(file.result.split(',')[1]);
+        file.onerror=reject;
+        file.readAsDataURL(blob.slice(pos,pos+1024*1024));
+      });
+      port.postMessage({data:encoded});
+    }
+    length=0;
+    parts=[];
+  }
+  while (true) {
+    const {done,value}=await reader.read();
+    if (done) break;
+    total+=value.length;
+    if (total>limit) throw new Error('Video quá lớn.');
+    parts.push(value);
+    length+=value.length;
+    if (length>=1024*1024) await flush();
+  }
+  if (!total || (size && size!==total)) throw new Error('Tệp tải chưa đủ.');
+  if (length) await flush();
+  await checkTab(port.sender);
+  port.postMessage({size:total});
+}
+
+chrome.runtime.onConnect.addListener(port=>{
+  const match=/^drive-video:([\w-]{10,128})$/.exec(port.name);
+  if (!match) return port.disconnect();
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),90000);
+  port.onDisconnect.addListener(()=>controller.abort());
+  driveVideo(port,match[1],controller).catch(()=>port.disconnect()).finally(()=>{
+    clearTimeout(timer);
+    controller.abort();
+  });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!Object.hasOwn(handlers, message?.type) || sender.tab?.id == null) return;
   inTab(sender.tab.id, () => handlers[message.type](sender, message))

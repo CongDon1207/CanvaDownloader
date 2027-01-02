@@ -40,6 +40,8 @@
   .tabs button[aria-pressed=true]{color:var(--accent);background:var(--tint);border-color:var(--accent);box-shadow:0 1px 3px #14333312}
   #pages{margin-top:7px;width:100%}label.line{margin-top:9px;font-size:13px}
   select{padding:7px;max-width:68%}#sourceWidth{width:110px}
+  #mediaOptions label{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;cursor:pointer}
+  #mediaOptions input{width:16px;height:16px;accent-color:var(--accent);margin:0}
   .filename{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-right:10px}
   .filename input{flex:1;border:0}
   #sample{background:var(--soft);margin-top:14px;border-radius:12px;padding:8px;text-align:center}
@@ -88,6 +90,13 @@
         <option value="fade">Mờ dần</option>
         <option value="push">Đẩy ngang</option>
       </select></label>
+      <details id="mediaOptions">
+        <summary>Ảnh động và video</summary>
+        <label><input type="checkbox" id="animation" checked>Giữ GIF, chuyển WebP động và APNG sang GIF</label>
+        <label><input type="checkbox" id="localVideo" checked>Nhúng MP4 và WebM, kể cả từ Google Drive</label>
+        <label><input type="checkbox" id="youtube" checked>Nhúng YouTube (cần Internet)</label>
+        <small>Video có thể gồm cả âm thanh và đoạn đã cắt trên Canva. Bỏ chọn để lưu hình tĩnh và giảm dung lượng.</small>
+      </details>
     </div>
     <label class="line" id="pdfModeLine">Chế độ PDF<select id="pdfMode"><option value="vector">Vector (chữ nét gốc)</option><option value="raster">Ảnh chất lượng cao</option></select></label>
     <label class="line" id="sizeLine">Kích thước<select id="sizeMode"><option value="auto">Siêu nét 4K (2x)</option><option value="hd">Chuẩn Full HD (1x)</option><option value="custom">Nhập chiều rộng gốc</option><option value="screen">Theo màn hình (nhanh)</option></select></label>
@@ -125,13 +134,14 @@
   let running = false, paused = false, cancelled = false, interrupted = false;
   let previewURL, outputURL, outputName, start, latest;
   let thumbnailTask, thumbnailKey, previewPage, modified=false, exactPreview=false;
-  const settings = ['pdfMode','sizeMode','sourceWidth','quality','delay','pptMode','pptImage','pptTransition'];
+  const settings = ['pdfMode','sizeMode','sourceWidth','quality','delay','pptMode','pptImage','pptTransition',
+    'animation','localVideo','youtube'];
   const preferences = 'canvaDownloaderPreferences';
   const filename = id('filename');
   filename.value = F.filename(document.title);
   function remember() {
     const saved = {format};
-    for (const name of settings) saved[name] = id(name).value;
+    for (const name of settings) saved[name] = id(name).type==='checkbox'?id(name).checked:id(name).value;
     chrome.storage.local.set({[preferences]:saved}).catch(()=>{});
   }
   chrome.storage.local.get(preferences).then(data=>{
@@ -140,6 +150,10 @@
     if (['pdf','pptx','png','jpg'].includes(saved.format)) format=saved.format;
     for (const name of settings) {
       const control=id(name);
+      if (control.type==='checkbox') {
+        if (typeof saved[name]==='boolean') control.checked=saved[name];
+        continue;
+      }
       if (name==='sourceWidth' ? Number.isInteger(Number(saved[name])) &&
           Number(saved[name])>=64 && Number(saved[name])<=8192 :
           Array.from(control.options).some(option=>option.value===saved[name])) {
@@ -176,6 +190,7 @@
     id('pdfModeLine').hidden=format!=='pdf' || !!manual;
     id('powerpoint').hidden=format!=='pptx';
     id('pptMode').disabled=!!manual;
+    id('mediaOptions').hidden=!!manual;
     const objects=format==='pptx' && id('pptMode').value==='objects' && !manual;
     id('sizeLine').hidden=isVectorPdf;
     id('sizeMode').disabled=!!manual;
@@ -198,7 +213,7 @@
         pptx:manual ? 'Vùng tự chọn sẽ được lưu thành ảnh trong PowerPoint.' :
           objects ? 'Tách chữ, ảnh và biểu tượng. Mỗi ảnh cần thêm một lượt chụp.' :
           id('pptMode').value==='editable' ? 'Tách theo dòng. Phông chữ có thể thay đổi trong PowerPoint.' :
-          'Mỗi trang là một ảnh trong PowerPoint.'
+          'Ảnh nền nguyên trang. Có thể giữ riêng ảnh động và video.'
       };
       id('hint').textContent = dims+' · '+hints[format];
     }
@@ -380,9 +395,19 @@
     const textCount=editable ? captures.reduce((sum,page)=>sum+page.lines.length,0) : 0;
     let note=editable ? ' · '+textCount+' hộp chữ sửa được' : '';
     if (options.objects) {
-      const count=captures.reduce((sum,page)=>sum+page.objects.length,0);
+      const count=captures.reduce((sum,page)=>sum+page.objects.filter(o=>!o.driveId && o.blob.type!=='image/gif').length,0);
       note+=' · '+count+' ảnh rời';
     }
+    const gif=captures.reduce((sum,page)=>sum+(page.objects?.filter(o=>o.blob.type==='image/gif').length || 0),0);
+    const videos=captures.flatMap(page=>page.videos || []);
+    const local=videos.filter(v=>v.file).length;
+    const skipped=captures.filter(page=>page.skipped);
+    const linked=captures.filter(page=>page.objects?.some(o=>o.driveId));
+    if (gif) note+=' · '+gif+' GIF';
+    if (local) note+=' · '+local+' video nhúng';
+    if (videos.length>local) note+=' · '+(videos.length-local)+' video YouTube (cần Internet)';
+    if (linked.length) note+=' · Chỉ lưu được liên kết Google Drive ở trang '+linked.map(p=>p.number).join(', ');
+    if (skipped.length) note+=' · Có nội dung chỉ lưu được ảnh tĩnh ở trang '+skipped.map(p=>p.number).join(', ');
     message('Đã tạo '+name+' · '+captures.length+' trang · '+(blob.size/1048576).toFixed(2)+' MB'+note);
   }
   function clearPartial() {
@@ -426,6 +451,7 @@
     const isVectorPdf=format==='pdf' && id('pdfMode').value==='vector' && !manual && !!initialBox?.node;
     const options={
       kind:format, vectorPdf:isVectorPdf, transition:id('pptTransition').value,
+      animation:id('animation').checked,localVideo:id('localVideo').checked,youtube:id('youtube').checked,
       editable:format==='pptx' && id('pptMode').value!=='image' && !manual && !preview,
       objects:format==='pptx' && id('pptMode').value==='objects' && !manual && !preview
     };
@@ -508,13 +534,15 @@
           const capture=()=>useCdpRaster ? V.cdpShotSlide(host,type,quality,targetSpec,verify) :
             V.shot(host,manual,type,quality,verify);
           const capturePage=()=>{
-            if (!options.editable) return capture();
+            if (options.kind!=='pptx' || manual || preview) return capture();
             const box=V.frame();
-            if (!box) throw new Error('Chưa nhận diện khung để tách chữ.');
+            if (!box) throw new Error('Chưa nhận diện khung trang PowerPoint.');
             const order=options.objects ? V.layerOrder(box.node) : null;
             const captureLayers=options.objects ?
               ()=>V.captureObjects(host,box,targetSpec,verify,capture,order) : capture;
-            return globalThis.CanvaPptx.captureEditable(box,captureLayers,order);
+            const pptx=globalThis.CanvaPptx;
+            const content=options.editable ? ()=>pptx.captureEditable(box,captureLayers,order) : capture;
+            return pptx.captureMedia(box,order,verify,content,options);
           };
           try {
             item=await capturePage();
@@ -556,6 +584,7 @@
         progress.value=captures.length;
         bytes+=item.bytes?item.bytes.byteLength:item.blob.size;
         for (const object of item.objects || []) bytes+=object.blob.size;
+        for (const video of item.videos || []) bytes+=video.blob.size+(video.file?.size || 0);
         if (bytes > 1024*1024*1024) throw new Error('Tổng dữ liệu vượt 1 GB. Hãy tải từng nhóm trang.');
       }
       // Chrome restores the original viewport when the debugger session ends.
