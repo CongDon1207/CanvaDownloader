@@ -40,6 +40,15 @@ test('worker replacement during pause: existing CDP attachment handles image and
   assert.ok(h.calls.includes('Emulation.clearDeviceMetricsOverride'));
   assert.equal(h.attached.size,0);assert.deepEqual(h.storage,{});
 });
+test('transparent object capture resets the background before capturing the slide',async()=>{
+  const h=harness(),w=h.startWorker();
+  await w.send('debuggerBegin');
+  await w.send('cdpShot',{transparent:true,format:'png'});
+  await w.send('cdpShot',{format:'png'});
+  const background='Emulation.setDefaultBackgroundColorOverride';
+  assert.deepEqual(h.calls.slice(-4),[background,'Page.captureScreenshot',background,'Page.captureScreenshot']);
+  await w.send('debuggerEnd');
+});
 test('user detach during pause is reported, never automatically reattached',async()=>{
   const h=harness(),w=h.startWorker();
   await w.send('debuggerBegin');h.attached.delete(h.tab.id);

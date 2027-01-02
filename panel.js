@@ -76,7 +76,8 @@
     <div id="powerpoint" hidden>
       <label class="line">Nội dung<select id="pptMode">
         <option value="image">Ảnh nguyên bản</option>
-        <option value="editable">Tách chữ sửa được (Beta)</option>
+        <option value="editable">Chỉ tách chữ</option>
+        <option value="objects">Tách chữ và đối tượng (Beta)</option>
       </select></label>
       <label class="line">Ảnh nền<select id="pptImage">
         <option value="png">PNG · Giữ chi tiết</option>
@@ -175,6 +176,7 @@
     id('pdfModeLine').hidden=format!=='pdf' || !!manual;
     id('powerpoint').hidden=format!=='pptx';
     id('pptMode').disabled=!!manual;
+    const objects=format==='pptx' && id('pptMode').value==='objects' && !manual;
     id('sizeLine').hidden=isVectorPdf;
     id('sizeMode').disabled=!!manual;
     id('widthLine').hidden=isVectorPdf || !!manual || mode!=='custom';
@@ -194,6 +196,7 @@
         png:'PNG không mất dữ liệu.',
         jpg:'JPG có nén.',
         pptx:manual ? 'Vùng tự chọn sẽ được lưu thành ảnh trong PowerPoint.' :
+          objects ? 'Tách chữ, ảnh và biểu tượng. Mỗi ảnh cần thêm một lượt chụp.' :
           id('pptMode').value==='editable' ? 'Tách theo dòng. Phông chữ có thể thay đổi trong PowerPoint.' :
           'Mỗi trang là một ảnh trong PowerPoint.'
       };
@@ -210,8 +213,10 @@
     const extension=outputExtension(format,count);
     id('extension').textContent='.'+extension;
     id('save').textContent=count?'Tải '+count+' trang · '+extension.toUpperCase():'Kiểm tra phạm vi trang';
-    id('save').disabled=!count;
-    id('note').textContent=!count?'Nhập số trang từ 1 đến '+total+', ví dụ 1-3, 5.':
+    const needsSize=objects && mode==='screen';
+    id('save').disabled=!count || needsSize;
+    id('note').textContent=needsSize?'Chọn Full HD, 4K hoặc chiều rộng tùy chỉnh để tách đối tượng.':
+      !count?'Nhập số trang từ 1 đến '+total+', ví dụ 1-3, 5.':
       !known?'Chưa nhận diện số trang. Hãy đợi Canva tải xong.':
       !box?'Chọn vùng chụp để tiếp tục.':'Giữ tab Canva mở khi tải.';
     if (!box && !id('region').dataset.missing) $('details').open=true;
@@ -373,7 +378,11 @@
     download();
     id('again').hidden=false;
     const textCount=editable ? captures.reduce((sum,page)=>sum+page.lines.length,0) : 0;
-    const note=editable ? ' · '+textCount+' hộp chữ sửa được' : '';
+    let note=editable ? ' · '+textCount+' hộp chữ sửa được' : '';
+    if (options.objects) {
+      const count=captures.reduce((sum,page)=>sum+page.objects.length,0);
+      note+=' · '+count+' ảnh rời';
+    }
     message('Đã tạo '+name+' · '+captures.length+' trang · '+(blob.size/1048576).toFixed(2)+' MB'+note);
   }
   function clearPartial() {
@@ -417,7 +426,8 @@
     const isVectorPdf=format==='pdf' && id('pdfMode').value==='vector' && !manual && !!initialBox?.node;
     const options={
       kind:format, vectorPdf:isVectorPdf, transition:id('pptTransition').value,
-      editable:format==='pptx' && id('pptMode').value==='editable' && !manual && !preview
+      editable:format==='pptx' && id('pptMode').value!=='image' && !manual && !preview,
+      objects:format==='pptx' && id('pptMode').value==='objects' && !manual && !preview
     };
     const useCdpRaster=!isVectorPdf && mode!=='screen' && !manual && !!initialBox?.node;
     const useDebugger=isVectorPdf || useCdpRaster;
@@ -487,7 +497,7 @@
         const eta=done ? Math.ceil(elapsed*(pages.length-done)/done/1000) : 0;
         id('progressText').textContent=preview?'Đang xem trước…':
           'Trang '+page+' · '+Math.round(done/pages.length*100)+'%'+(eta?' · Còn khoảng '+eta+' giây':'');
-        await V.settle(manual,verify,delay);
+        await V.settle(manual,verify,delay,options.objects);
         await checkpoint();
         verify();
         let item;
@@ -497,9 +507,25 @@
           const quality=Number(id('quality').value);
           const capture=()=>useCdpRaster ? V.cdpShotSlide(host,type,quality,targetSpec,verify) :
             V.shot(host,manual,type,quality,verify);
-          const box=options.editable && V.frame();
-          if (options.editable && !box) throw new Error('Chưa nhận diện khung để tách chữ.');
-          item=options.editable ? await globalThis.CanvaPptx.captureEditable(box,capture) : await capture();
+          const capturePage=()=>{
+            if (!options.editable) return capture();
+            const box=V.frame();
+            if (!box) throw new Error('Chưa nhận diện khung để tách chữ.');
+            const order=options.objects ? V.layerOrder(box.node) : null;
+            const captureLayers=options.objects ?
+              ()=>V.captureObjects(host,box,targetSpec,verify,capture,order) : capture;
+            return globalThis.CanvaPptx.captureEditable(box,captureLayers,order);
+          };
+          try {
+            item=await capturePage();
+          } catch (err) {
+            if (!(err instanceof V.LayerChanged)) throw err;
+            await checkpoint();
+            id('progressText').textContent='Ảnh vừa cập nhật · Chụp lại trang '+page;
+            await V.settle(manual,verify,delay,true);
+            await checkpoint();
+            item=await capturePage();
+          }
         }
         verify();
         if (preview) {
@@ -529,6 +555,7 @@
         captures.push({...item,number:page});
         progress.value=captures.length;
         bytes+=item.bytes?item.bytes.byteLength:item.blob.size;
+        for (const object of item.objects || []) bytes+=object.blob.size;
         if (bytes > 1024*1024*1024) throw new Error('Tổng dữ liệu vượt 1 GB. Hãy tải từng nhóm trang.');
       }
       // Chrome restores the original viewport when the debugger session ends.

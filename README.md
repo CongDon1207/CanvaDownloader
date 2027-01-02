@@ -33,10 +33,13 @@ Khi xuất PDF Vector, Chrome có thể hiện thông báo gỡ lỗi tạm th�
 Chọn **PPTX** để tải các trang đã chọn vào một tệp PowerPoint theo tỷ lệ của trang đầu tiên.
 
 - **Ảnh nguyên bản** đặt một ảnh phủ kín mỗi slide. Chọn **PNG** để giữ chi tiết hoặc **JPG** để giảm dung lượng. Chọn kích thước **Siêu nét 4K** nếu cần ảnh độ phân giải cao.
-- **Tách chữ sửa được (Beta)** tạo hộp chữ theo từng dòng hiển thị, kể cả đoạn tự xuống dòng. Các phần in đậm, in nghiêng hoặc đổi màu trong cùng dòng có thể chỉnh sửa chung trong một hộp. Tiện ích dùng Arial thay cho mã phông nội bộ của Canva và điều chỉnh khoảng cách chữ theo chiều rộng gốc. Chữ nằm trong ảnh, chữ xoay và chữ có bóng vẫn nằm trên ảnh nền. Khi dùng **Chọn vùng**, toàn bộ vùng được lưu thành ảnh.
+- **Chỉ tách chữ** tạo hộp chữ theo từng dòng hiển thị, kể cả đoạn tự xuống dòng. Các phần in đậm, in nghiêng hoặc đổi màu trong cùng dòng có thể chỉnh sửa chung trong một hộp. Tiện ích dùng Arial thay cho mã phông nội bộ của Canva và điều chỉnh khoảng cách chữ theo chiều rộng gốc.
+- **Tách chữ và đối tượng (Beta)** tách thêm ảnh, logo và biểu tượng thành từng ảnh PNG có thể di chuyển, đổi kích thước hoặc xóa trong PowerPoint. Chọn Full HD, 4K hoặc chiều rộng tùy chỉnh. Mỗi đối tượng cần thêm một lượt chụp. Với ảnh vượt mép, tiện ích lấy phần hiển thị trên slide. Ảnh phủ kín trang được giữ trên nền. Viền và bóng của khung riêng có thể đi cùng ảnh. Tiện ích sắp xếp ảnh và chữ theo thứ tự lớp của trang, một số nhóm phức tạp vẫn có thể bị lệch.
 - **Chuyển trang** cho phép chọn **Không**, **Mờ dần** hoặc **Đẩy ngang**. Đây là hiệu ứng PowerPoint áp dụng cho cả bài. Chuyển động của từng đối tượng và video trên Canva được ghi lại dưới dạng hình tĩnh.
 
-Ảnh xem trước hiển thị trang gốc. Sau khi tải ở chế độ Beta, xem số hộp chữ đã tách trong thông báo và mở tệp để kiểm tra phông chữ. Nếu PowerPoint thay phông hoặc chữ bị lệch, chọn **Ảnh nguyên bản**.
+Ảnh xem trước hiển thị trang gốc. Khi dùng **Chọn vùng**, toàn bộ vùng được lưu thành ảnh. Chữ nằm trong ảnh, chữ xoay và chữ có bóng được giữ dưới dạng hình ảnh.
+
+Để so sánh hai chế độ, chọn **Trang này**, xuất hai lần với cùng kích thước và đặt tên tệp khác nhau. Kiểm tra số hộp chữ và ảnh rời trong thông báo sau khi tải. Trong PowerPoint, thử kéo một ảnh sang bên để kiểm tra vùng nền bên dưới.
 
 ## Phiên bản và kiểm thử
 

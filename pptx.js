@@ -64,15 +64,28 @@ globalThis.CanvaPptx = (() => {
       <a:p><a:pPr algn="l"><a:buNone/></a:pPr>${runs}</a:p></p:txBody></p:sp>`;
   }
 
+  function picture(id,name,rect) {
+    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}"/>
+      <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
+      <p:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
+      <p:spPr>${rect}</p:spPr></p:pic>`;
+  }
+
   function slide(page, width, height, transition) {
     const effect = transition==='fade' ? '<p:fade/>' : transition==='push' ? '<p:push dir="l"/>' : '';
-    const text = (page.lines || []).map((line,i)=>textShape(line,i+3,width,height)).join('');
+    const background = picture(2,'Trang '+page.number,rectangle(0,0,width,height));
+    const objects = page.objects || [];
+    // Keep relationship IDs tied to media entries even when text sits between images.
+    const layers = objects.map((obj,i)=>({
+      order:obj.order ?? 0,
+      xml:picture(i+3,'Ảnh '+(i+1),rectangle(obj.x*width,obj.y*height,obj.width*width,obj.height*height))
+    }));
+    for (const [i,line] of (page.lines || []).entries()) {
+      layers.push({order:line.order ?? 0,xml:textShape(line,i+3+objects.length,width,height)});
+    }
+    layers.sort((a,b)=>a.order-b.order);
     return `<p:sld ${namespaces}><p:cSld><p:spTree>${group}
-      <p:pic><p:nvPicPr><p:cNvPr id="2" name="Trang ${page.number}"/>
-        <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
-        <p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
-        <p:spPr>${rectangle(0,0,width,height)}</p:spPr>
-      </p:pic>${text}</p:spTree></p:cSld>
+      ${background}${layers.map(layer=>layer.xml).join('')}</p:spTree></p:cSld>
       ${effect ? `<p:transition>${effect}</p:transition>` : ''}
       </p:sld>`;
   }
@@ -122,9 +135,15 @@ globalThis.CanvaPptx = (() => {
       const media = `media/slide${n}.${ext}`;
       entries.push({path:'ppt/'+media, blob:page.blob});
       xml(`ppt/slides/slide${n}.xml`, slide(page,width,height,transition), 'slide');
-      relationships(`ppt/slides/_rels/slide${n}.xml.rels`, [
+      const links = [
         ['slideLayout','../slideLayouts/slideLayout1.xml'], ['image','../'+media]
-      ]);
+      ];
+      for (const [i,object] of (page.objects || []).entries()) {
+        const path = `media/slide${n}-image${i+1}.png`;
+        entries.push({path:'ppt/'+path,blob:object.blob});
+        links.push(['image','../'+path]);
+      }
+      relationships(`ppt/slides/_rels/slide${n}.xml.rels`,links);
       targets.push(['slide',`slides/slide${n}.xml`]);
       ids.push(`<p:sldId id="${256+index}" r:id="rId${n+1}"/>`);
     }
@@ -224,7 +243,7 @@ globalThis.CanvaPptx = (() => {
     return true;
   }
 
-  function makeLines(box) {
+  function makeLines(box,order) {
     const walker=document.createTreeWalker(box.node,NodeFilter.SHOW_TEXT);
     const rows=[], ranges=[];
     const ctx=document.createElement('canvas').getContext('2d');
@@ -266,21 +285,21 @@ globalThis.CanvaPptx = (() => {
           last.top=Math.min(last.top,rect.top);
           last.bottom=Math.max(last.bottom,rect.bottom);
         } else {
-          rows.push({block,center:rect.top+rect.height/2,height:rect.height,
+          rows.push({block,order:order?.get(element),center:rect.top+rect.height/2,height:rect.height,
             left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,runs:[run]});
         }
         ranges.push(range);
       }
     }
     const lines=rows.map(row=>({
-      runs:row.runs, x:(row.left-box.x)/box.width, y:(row.top-box.y)/box.height,
+      runs:row.runs, order:row.order, x:(row.left-box.x)/box.width, y:(row.top-box.y)/box.height,
       width:(row.right-row.left)/box.width, height:(row.bottom-row.top)/box.height
     }));
     return {lines,ranges};
   }
 
-  async function captureEditable(box,capture) {
-    const {lines,ranges}=makeLines(box);
+  async function captureEditable(box,capture,order) {
+    const {lines,ranges}=makeLines(box,order);
     if (!ranges.length) return {...await capture(),lines};
     // Highlight only the glyphs: no DOM reflow, no hiding sibling art or backgrounds.
     const key='canva-downloader-'+Math.floor(performance.now()*1000);
