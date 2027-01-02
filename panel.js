@@ -497,7 +497,7 @@
         const eta=done ? Math.ceil(elapsed*(pages.length-done)/done/1000) : 0;
         id('progressText').textContent=preview?'Đang xem trước…':
           'Trang '+page+' · '+Math.round(done/pages.length*100)+'%'+(eta?' · Còn khoảng '+eta+' giây':'');
-        await V.settle(manual,verify,delay);
+        await V.settle(manual,verify,delay,options.objects);
         await checkpoint();
         verify();
         let item;
@@ -507,14 +507,25 @@
           const quality=Number(id('quality').value);
           const capture=()=>useCdpRaster ? V.cdpShotSlide(host,type,quality,targetSpec,verify) :
             V.shot(host,manual,type,quality,verify);
-          const box=options.editable && V.frame();
-          if (options.editable && !box) throw new Error('Chưa nhận diện khung để tách chữ.');
-          const report=(n,total)=>{
-            if (!paused) id('progressText').textContent='Trang '+page+' · Tách ảnh '+n+'/'+total;
+          const capturePage=()=>{
+            if (!options.editable) return capture();
+            const box=V.frame();
+            if (!box) throw new Error('Chưa nhận diện khung để tách chữ.');
+            const order=options.objects ? V.layerOrder(box.node) : null;
+            const captureLayers=options.objects ?
+              ()=>V.captureObjects(host,box,targetSpec,verify,capture,order) : capture;
+            return globalThis.CanvaPptx.captureEditable(box,captureLayers,order);
           };
-          const captureLayers=options.objects ?
-            ()=>V.captureObjects(box,targetSpec,verify,capture,report) : capture;
-          item=options.editable ? await globalThis.CanvaPptx.captureEditable(box,captureLayers) : await capture();
+          try {
+            item=await capturePage();
+          } catch (err) {
+            if (!(err instanceof V.LayerChanged)) throw err;
+            await checkpoint();
+            id('progressText').textContent='Ảnh vừa cập nhật · Chụp lại trang '+page;
+            await V.settle(manual,verify,delay,true);
+            await checkpoint();
+            item=await capturePage();
+          }
         }
         verify();
         if (preview) {

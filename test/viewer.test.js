@@ -26,6 +26,13 @@ test('a known slide wrapper outranks unrelated scaled layers',()=>{
   const slide=node(280,50,720,405);
   assert.equal(view([slide],[node(0,0,1280,800)]).frame().node,slide);
 });
+test('nested z-index stays inside its parent and equal siblings keep DOM order',()=>{
+  const layer=(zIndex,...children)=>({zIndex,children,childElementCount:children.length});
+  const front=layer('4'), text=layer('2'), inner=layer('99'), back=layer('1',inner), last=layer('4');
+  const viewer=view([],[],{getComputedStyle:n=>({position:'absolute',zIndex:n.zIndex,willChange:'auto'})});
+  const order=viewer.layerOrder(layer('auto',front,text,back,last));
+  assert.deepEqual([...order.keys()],[back,inner,text,front,last]);
+});
 test('if startup is cancelled after Chrome attached, release debugger immediately',async()=>{
   const sent=[];const v=view([],[],{
     chrome:{runtime:{sendMessage:async m=>{sent.push(m.type);return {ok:true};}}},

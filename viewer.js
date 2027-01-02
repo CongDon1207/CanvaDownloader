@@ -111,21 +111,29 @@ globalThis.CanvaView = (() => {
         r.x<box.x+box.width && r.y<box.y+box.height;
     });
   }
-  async function settle(manual, check, delay) {
+  async function settle(manual, check, delay, watchImages=false) {
     await sleep(delay);
     let previous, readySince;
+    let images=[];
     const ready = await waitUntil(() => {
       const slide = frame();
       const box = manual || slide;
       if (!box) throw new Error('Chưa nhận diện được khung trang. Hãy chọn vùng bằng chuột.');
       const rect = [box.x,box.y,box.width,box.height].join();
+      let changed=false;
+      if (watchImages && slide) {
+        const current=[...slide.node.querySelectorAll('img')].filter(img=>img.getClientRects().length);
+        changed=current.length!==images.length || current.some((img,i)=>
+          img!==images[i].node || img.currentSrc!==images[i].src);
+        images=current.map(node=>({node,src:node.currentSrc}));
+      }
       if (document.fonts.status === 'loading' || (slide && visibleImagePending(slide.node,box)) ||
-          previous !== rect) {
+          changed || previous !== rect) {
         previous = rect;
         readySince = performance.now();
         return false;
       }
-      return performance.now()-readySince >= 220;
+      return performance.now()-readySince >= (watchImages ? 600 : 220);
     },check,10000);
     if (!ready) throw new Error('Trang chưa tải xong. Kiểm tra mạng rồi thử lại.');
     if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'))
@@ -297,41 +305,164 @@ globalThis.CanvaView = (() => {
     }
   }
 
+  // Flatten each stacking context separately so an inner z-index cannot
+  // escape its parent's layer. Equal priorities keep document order.
+  function layerOrder(slide) {
+    const order=new Map();
+    function collect(parent,layers,positioned) {
+      const flexOrGrid=/flex|grid/.test(getComputedStyle(parent).display);
+      for (const node of parent.children) {
+        const s=getComputedStyle(node);
+        if (s.display==='none') continue;
+        const placed=s.position!=='static';
+        const indexed=s.zIndex!=='auto' && (placed || flexOrGrid);
+        const z=indexed ? Number(s.zIndex) : 0;
+        const context=indexed || s.position==='fixed' || s.position==='sticky' ||
+          s.opacity!=='1' || s.transform!=='none' || s.filter!=='none' ||
+          s.rotate!=='none' || s.scale!=='none' || s.translate!=='none' ||
+          s.isolation==='isolate' || s.mixBlendMode!=='normal' || s.clipPath!=='none' ||
+          s.maskImage!=='none' || s.willChange.includes('transform');
+        const children=context ? [] : layers;
+        const foreground=positioned || placed || context;
+        layers.push({node,z,foreground,children:context ? children : null});
+        if (node.childElementCount && node.tagName!=='svg') collect(node,children,foreground && !context);
+      }
+    }
+    function assign(layers) {
+      layers.sort((a,b)=>a.z-b.z || Number(a.foreground)-Number(b.foreground));
+      for (const layer of layers) {
+        order.set(layer.node,order.size);
+        if (layer.children) assign(layer.children);
+      }
+    }
+    const layers=[];
+    collect(slide,layers,false);
+    assign(layers);
+    return order;
+  }
+
+  // Carry borders, masks and shadows painted by a dedicated picture wrapper.
+  // Stop before a container shared with text or another graphic.
+  function pictureRoot(image, slide) {
+    let root = image;
+    for (let parent=image.parentElement; parent && parent!==slide; parent=parent.parentElement) {
+      if (parent.childElementCount!==1 || [...parent.childNodes].some(n=>n.nodeType===3 && n.data.trim())) break;
+      const style = getComputedStyle(parent);
+      if (style.boxShadow!=='none' || style.borderStyle!=='none' || style.filter!=='none' ||
+          style.outlineStyle!=='none') root=parent;
+    }
+    return root;
+  }
+
+  function effectPadding(node) {
+    const style=getComputedStyle(node);
+    const shadows=[style.boxShadow,style.filter].join(' ');
+    const lengths=shadows.match(/-?[\d.]+px/g) || [];
+    const spread=lengths.reduce((sum,value)=>sum+Math.abs(parseFloat(value)),0);
+    const outline=style.outlineStyle==='none' ? 0 :
+      parseFloat(style.outlineWidth)+Math.abs(parseFloat(style.outlineOffset));
+    if (!spread && !outline) return 0;
+    const r=node.getBoundingClientRect();
+    const scale=Math.max(1,r.width/(node.offsetWidth || r.width),r.height/(node.offsetHeight || r.height));
+    return Math.ceil((spread*2+outline)*scale)+2;
+  }
+
   function objectCandidates(box) {
     const candidates = [];
-    for (const node of box.node.querySelectorAll('img,svg')) {
-      if (node.closest('button,aside,nav,[hidden],[inert]') || node.parentElement.closest('svg')) continue;
-      const r = node.getBoundingClientRect();
-      // Leave full-page backgrounds and designs extending past the slide on the bitmap.
-      if (r.width<8 || r.height<8 || r.width*r.height>box.width*box.height*0.85 ||
-          r.left<box.x-0.5 || r.top<box.y-0.5 || r.right>box.x+box.width+0.5 ||
-          r.bottom>box.y+box.height+0.5) continue;
-      if (!node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
-      if (node.tagName==='IMG' && !node.naturalWidth) continue;
-      candidates.push({node,r});
+    for (const image of box.node.querySelectorAll('img,svg')) {
+      if (image.closest('button,aside,nav,[hidden],[inert]') || image.parentElement.closest('svg')) continue;
+      if (!image.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
+      if (image.tagName==='IMG' && !image.naturalWidth) continue;
+      const node=pictureRoot(image,box.node);
+      const bounds=node.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) continue;
+      const pad=effectPadding(node);
+      const x=Math.max(0,box.x,bounds.left-pad);
+      const y=Math.max(0,box.y,bounds.top-pad);
+      const width=Math.min(innerWidth,box.x+box.width,bounds.right+pad)-x;
+      const height=Math.min(innerHeight,box.y+box.height,bounds.bottom+pad)-y;
+      if (width<1 || height<1) continue;
+      if (bounds.left<=box.x+0.5 && bounds.top<=box.y+0.5 &&
+          bounds.right>=box.x+box.width-0.5 && bounds.bottom>=box.y+box.height-0.5) continue;
+      candidates.push({node,image,src:image.currentSrc,r:{x,y,width,height}});
     }
     return candidates;
   }
 
-  async function captureObjects(box,target,check,capture,progress) {
+  // Use the rendered alpha channel so rounded and irregular masks are respected.
+  async function visibleObject(blob,r,box) {
+    const bitmap=await createImageBitmap(blob);
+    const {width,height}=bitmap;
+    const canvas=new OffscreenCanvas(width,height);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    try {
+      ctx.drawImage(bitmap,0,0);
+      const pixels=ctx.getImageData(0,0,width,height).data;
+      let left=width,top=height,right=-1,bottom=-1;
+      for (let y=0; y<height; y++) {
+        const row=y*width*4+3;
+        let first=0,last=width-1;
+        while (first<width && !pixels[row+first*4]) first++;
+        if (first===width) continue;
+        while (last>first && !pixels[row+last*4]) last--;
+        left=Math.min(left,first);
+        right=Math.max(right,last);
+        top=Math.min(top,y);
+        bottom=y;
+      }
+      if (right<0) return null;
+      const w=right-left+1,h=bottom-top+1;
+      if (w!==width || h!==height) {
+        canvas.width=w;
+        canvas.height=h;
+        ctx.drawImage(bitmap,-left,-top);
+        blob=await canvas.convertToBlob({type:'image/png'});
+      }
+      return {blob,x:(r.x-box.x+left*r.width/width)/box.width,
+        y:(r.y-box.y+top*r.height/height)/box.height,
+        width:w*r.width/width/box.width,height:h*r.height/height/box.height};
+    } finally {
+      bitmap.close();
+      canvas.width=0;
+    }
+  }
+
+  class LayerChanged extends Error {}
+
+  async function captureObjects(host,box,target,check,capture,order=layerOrder(box.node)) {
+    await decodeVisibleImages(box.node,box);
+    check();
     const candidates = objectCandidates(box);
     const objects = [];
     if (!candidates.length) return {...await capture(),objects};
+    function verifyImages() {
+      check();
+      if (candidates.some(({image,src})=>!box.node.contains(image) || image.currentSrc!==src)) {
+        throw new LayerChanged('Ảnh đã thay đổi khi chụp. Hãy thử lại hoặc chọn Chỉ tách chữ.');
+      }
+    }
     const restoreMedia = pauseMedia(box.node);
     const sheet = new CSSStyleSheet();
     const marker = 'data-cd-layer-'+Math.floor(performance.now()*1000);
     const scale = target.width / (box.width * devicePixelRatio);
     document.adoptedStyleSheets.push(sheet);
+    // The extension's shadow host lives outside body, beyond the isolation CSS.
+    const wasHidden = host.hidden;
+    host.hidden = true;
     try {
       for (const [index,{node,r}] of candidates.entries()) {
-        check();
-        progress(index+1,candidates.length);
+        verifyImages();
         node.setAttribute(marker,String(index));
         const selector = `[${marker}="${index}"]`;
         sheet.replaceSync(`
-          html,body {background:transparent!important}
-          html,body,body *,body *::before,body *::after {visibility:hidden!important;transition-property:none!important}
-          body ${selector},body ${selector} * {visibility:visible!important}
+          html,body,body *:has(${selector}) {
+            background:transparent!important;box-shadow:none!important;border-color:transparent!important;
+            outline-color:transparent!important;transition:none!important
+          }
+          body *:not(${selector},${selector} *):not(:has(${selector})),
+          body *:has(${selector})::before,body *:has(${selector})::after {
+            opacity:0!important;transition:none!important
+          }
         `);
         await raf();
         await raf();
@@ -343,16 +474,20 @@ globalThis.CanvaView = (() => {
         if (!res?.data) throw new Error(res?.error || 'Không chụp được đối tượng.');
         check();
         const blob = new Blob([globalThis.CanvaFiles.base64ToBytes(res.data)],{type:'image/png'});
-        objects.push({blob,x:(r.x-box.x)/box.width,y:(r.y-box.y)/box.height,
-          width:r.width/box.width,height:r.height/box.height});
+        const object=await visibleObject(blob,r,box);
+        if (object) objects.push({...object,order:order.get(node)});
+        else node.removeAttribute(marker);
       }
       sheet.replaceSync(`[${marker}] {opacity:0!important;transition:none!important}`);
       const item = await capture();
-      if (candidates.some(({node})=>!box.node.contains(node) || getComputedStyle(node).opacity!=='0')) {
+      verifyImages();
+      if (candidates.some(({node})=>node.hasAttribute(marker) && getComputedStyle(node).opacity!=='0')) {
         throw new Error('Ảnh đã thay đổi khi chụp. Hãy thử lại hoặc chọn Chỉ tách chữ.');
       }
+      objects.sort((a,b)=>a.order-b.order);
       return {...item,objects};
     } finally {
+      host.hidden = wasHidden;
       const index = document.adoptedStyleSheets.indexOf(sheet);
       if (index>=0) document.adoptedStyleSheets.splice(index,1);
       for (const {node} of candidates) node.removeAttribute(marker);
@@ -458,5 +593,5 @@ globalThis.CanvaView = (() => {
       canvas.width=0;
     }
   }
-  return {position,frame,go,settle,shot,beginSession,endSession,printPdfSlide,cdpShotSlide,captureObjects,sleep,viewport};
+  return {position,frame,go,settle,shot,beginSession,endSession,printPdfSlide,cdpShotSlide,layerOrder,captureObjects,LayerChanged,sleep,viewport};
 })();

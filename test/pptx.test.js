@@ -82,6 +82,16 @@ test('PPTX gives extracted pictures independent relationships and positions befo
   assert.doesNotMatch(parts.get('ppt/slides/slide2.xml').toString(),/rId3/);
 });
 
+test('text can sit between two pictures without changing their media references',async()=>{
+  const rect={x:0,y:0,width:0.25,height:0.25};
+  const objects=[{...rect,order:3,blob:new Blob(['top'])},{...rect,order:1,blob:new Blob(['bottom'])}];
+  const lines=[{...rect,order:2,runs:[]}];
+  const parts=await entries(await build([{...page,objects,lines}],'none'));
+  const slide=parts.get('ppt/slides/slide1.xml').toString();
+  assert.match(slide,/r:embed="rId4"[\s\S]*<p:sp>[\s\S]*r:embed="rId3"/);
+  assert.equal(parts.get('ppt/media/slide1-image1.png').toString(),'top');
+});
+
 test('PPTX supports a static slide and cancellation while packing',async()=>{
   const parts = await entries(await build([page],'none'));
   assert.doesNotMatch(parts.get('ppt/slides/slide1.xml').toString(),/<p:transition|<p:sp>/);
